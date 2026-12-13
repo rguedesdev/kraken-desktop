@@ -5,8 +5,14 @@ export const signInSchema = z.object({
   password: z.string().min(1, "Informe sua senha.").max(120, "A senha deve ter no máximo 120 caracteres.").refine((value) => new TextEncoder().encode(value).length <= 72, "A senha é muito longa."),
 }).strict();
 
+export const usernameSchema = z.string().trim().toLowerCase()
+  .min(3, "O username precisa ter pelo menos 3 caracteres.")
+  .max(30, "O username deve ter no máximo 30 caracteres.")
+  .regex(/^[a-z0-9](?:[a-z0-9._]{1,28}[a-z0-9])?$/, "Use letras minúsculas, números, ponto ou sublinhado, sem pontuação nas extremidades.");
+
 export const profileSchema = z.object({
   name: z.string().trim().min(2, "O nome precisa ter pelo menos 2 caracteres.").max(120, "O nome deve ter no máximo 120 caracteres."),
+  username: usernameSchema,
   email: z.string().trim().toLowerCase().email("Informe um e-mail válido.").max(254, "O e-mail deve ter no máximo 254 caracteres."),
   showAdultContent: z.boolean(),
 }).strict();
@@ -39,7 +45,7 @@ export const groupSchema = z.object({
 
 export const chapterSchema = z.object({
   chapterTitle: z.string().trim().max(180),
-  chapterNumber: z.string().trim().min(1, "Informe o número do capítulo.").regex(/^\d+(?:\.\d+)?$/, "Informe um número válido."),
+  chapterNumber: z.string().trim().min(1, "※ Informe o número do capítulo.").regex(/^\d+(?:\.\d+)?$/, "※ Informe um número válido."),
   chapterType: z.enum(["MAIN", "EXTRA", "SPECIAL", "ONESHOT"]),
   folder: z.string().trim().min(1, "Selecione a pasta de imagens do capítulo."),
 }).strict().refine((value) => value.chapterType !== "MAIN" || (Number.isInteger(Number(value.chapterNumber)) && Number(value.chapterNumber) > 0), {

@@ -3,7 +3,9 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { LuFolderOpen, LuPlay, LuRotateCcw, LuTrash2 } from "react-icons/lu";
 
 import { createChapter, getExistingChapterNumbers } from "../../services/graphql";
-import { inspectMangaFolder, uploadFolder, type ChapterUploadProgress } from "../../services/tauri";
+import { assertScanStorageEnabled, inspectMangaFolder, uploadFolder, type ChapterUploadProgress } from "../../services/tauri";
+import modalStyles from "../../shared/components/modal.module.css";
+import AppSelect from "../../shared/components/AppSelect";
 import {
   createQueueItems,
   duplicateNumbers,
@@ -46,6 +48,7 @@ export default function BatchImport({ mangaID, groupID }: BatchImportProps) {
     }
   });
   const [processing, setProcessing] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<"replace" | "clear" | null>(null);
   const [pageProgress, setPageProgress] = useState<Record<string, ChapterUploadProgress>>({});
   const [message, setMessage] = useState(queue ? "Uma fila anterior foi restaurada. Capítulos concluídos não serão reenviados." : "");
 
@@ -79,9 +82,12 @@ export default function BatchImport({ mangaID, groupID }: BatchImportProps) {
     });
   }
 
-  async function selectWorkFolder() {
+  async function selectWorkFolder(confirmed = false) {
     if (processing) return;
-    if (queue?.items.some((item) => item.status !== "COMPLETED") && !window.confirm("Substituir a fila atual por uma nova pasta de obra?")) return;
+    if (!confirmed && queue?.items.some((item) => item.status !== "COMPLETED")) {
+      setConfirmAction("replace");
+      return;
+    }
     try {
       const selected = await open({ directory: true, multiple: false, title: "Selecione a pasta da obra" });
       if (!selected || typeof selected !== "string") return;
@@ -107,6 +113,13 @@ export default function BatchImport({ mangaID, groupID }: BatchImportProps) {
   async function startImport() {
     if (!queue || processing) return;
     setProcessing(true);
+    try {
+      await assertScanStorageEnabled();
+    } catch (error) {
+      setMessage(errorMessage(error));
+      setProcessing(false);
+      return;
+    }
     setMessage("Atualizando a verificação de duplicidade…");
     let checkedItems: BatchChapterItem[];
     try {
@@ -178,20 +191,23 @@ export default function BatchImport({ mangaID, groupID }: BatchImportProps) {
     setProcessing(false);
   }
 
-  function clearQueue() {
-    if (processing || !queue || !window.confirm("Remover o estado local desta fila? Capítulos já publicados não serão apagados.")) return;
+  function clearQueue(confirmed = false) {
+    if (processing || !queue) return;
+    if (!confirmed) {
+      setConfirmAction("clear");
+      return;
+    }
     persist(null);
     setMessage("");
   }
 
   return <section className={styles.batchSection}>
-    <div className={styles.batchActions}>
-      <button type="button" className={styles.secondaryBtn} onClick={() => void selectWorkFolder()} disabled={processing}><LuFolderOpen />Selecionar pasta da obra</button>
-      {queue && <button type="button" className={styles.createBtn} onClick={() => void startImport()} disabled={processing || !includedCount}><LuPlay />{processing ? "Processando…" : completedCount ? "Retomar fila" : "Iniciar importação"}</button>}
-      {queue && <button type="button" className={styles.dangerBtn} onClick={clearQueue} disabled={processing}><LuTrash2 />Limpar fila local</button>}
+    <fieldset className={styles.batchFolderFieldset}><legend>Importar Pasta da Obra</legend><div className={styles.batchActions}>
+      <button type="button" className={styles.secondaryBtn} onClick={() => void selectWorkFolder()} disabled={processing}><LuFolderOpen />Selecionar Pasta da Obra</button>
+      {queue && <button type="button" className={styles.createBtn} onClick={() => void startImport()} disabled={processing || !includedCount}><LuPlay />{processing ? "Processando…" : completedCount ? "Retomar Fila" : "Iniciar Importação"}</button>}
+      {queue && <button type="button" className={styles.dangerBtn} data-variant="danger" onClick={() => clearQueue()} disabled={processing}><LuTrash2 />Limpar Fila Local</button>}
     </div>
-
-    <p className={styles.batchHelp}>A pasta selecionada deve conter uma subpasta por capítulo. As páginas são enviadas pelo mesmo fluxo IPFS do cadastro individual.</p>
+    <p className={styles.batchHelp}>※ A pasta selecionada deve conter uma subpasta por capítulo. As páginas são enviadas pelo mesmo fluxo IPFS do cadastro individual.</p></fieldset>
     {message && <p className={styles.batchMessage} role="status">{message}</p>}
 
     {queue && <>
@@ -211,7 +227,7 @@ export default function BatchImport({ mangaID, groupID }: BatchImportProps) {
             <div className={styles.reviewFields}>
               <label>Número<input value={item.chapterNumber} inputMode="decimal" disabled={processing || item.status === "COMPLETED" || !item.included} onChange={(event) => updateItem(item.id, { chapterNumber: event.target.value.replace(",", ".") })} /></label>
               <label>Título<input value={item.chapterTitle} disabled={processing || item.status === "COMPLETED" || !item.included} onChange={(event) => updateItem(item.id, { chapterTitle: event.target.value })} /></label>
-              <label>Tipo<select value={item.chapterType} disabled={processing || item.status === "COMPLETED" || !item.included} onChange={(event) => updateItem(item.id, { chapterType: event.target.value as ChapterType })}><option value="MAIN">Principal</option><option value="EXTRA">Extra</option><option value="SPECIAL">Especial</option><option value="ONESHOT">Oneshot</option></select></label>
+              <label>Tipo<AppSelect ariaLabel={`Tipo do capítulo ${item.chapterNumber}`} value={item.chapterType} disabled={processing || item.status === "COMPLETED" || !item.included} onChange={(value) => updateItem(item.id, { chapterType: value as ChapterType })} options={[{ value: "MAIN", label: "Principal" }, { value: "EXTRA", label: "Extra" }, { value: "SPECIAL", label: "Especial" }, { value: "ONESHOT", label: "Oneshot" }]} /></label>
             </div>
             {pageProgress[item.id] && <div className={styles.pageUploadProgress} role="status" aria-live="polite">
               <div className={styles.pageUploadProgressHeader}>
@@ -232,5 +248,21 @@ export default function BatchImport({ mangaID, groupID }: BatchImportProps) {
         })}
       </div>
     </>}
+    {confirmAction && <div className={modalStyles.backdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmAction(null); }}>
+      <section className={modalStyles.modal} role="alertdialog" aria-modal="true" aria-labelledby="batch-confirm-title" aria-describedby="batch-confirm-description">
+        <span className={modalStyles.icon} aria-hidden="true">!</span>
+        <h2 id="batch-confirm-title">{confirmAction === "replace" ? "Substituir a fila atual?" : "Limpar a fila local?"}</h2>
+        <p id="batch-confirm-description">{confirmAction === "replace" ? "A fila atual será substituída por outra pasta de obra. Capítulos já publicados continuam no grupo." : "O estado local desta fila será removido. Capítulos já publicados não serão apagados."}</p>
+        <div className={modalStyles.actions}>
+          <button className={modalStyles.secondaryButton} type="button" onClick={() => setConfirmAction(null)}>Cancelar</button>
+          <button className={modalStyles.primaryButton} type="button" onClick={() => {
+            const action = confirmAction;
+            setConfirmAction(null);
+            if (action === "replace") void selectWorkFolder(true);
+            else if (action === "clear") clearQueue(true);
+          }}>{confirmAction === "replace" ? "Substituir fila" : "Limpar fila"}</button>
+        </div>
+      </section>
+    </div>}
   </section>;
 }

@@ -1,110 +1,86 @@
 // Imports Principais
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 
 // Requisições GraphQL
-import { discardImage, getMangaChapters, getGroup, getMe, updateGroupManga, uploadImage, type Chapter, type Manga as MangaData, type UploadedMedia } from "../../services/graphql";
+import { getMangaChapters, getGroupOwnerID, getMe, type Chapter, type Manga as MangaData } from "../../services/graphql";
 
 // Style Sheet CSS
 import styles from "./manga.module.css";
 
 // Icones
 import { BiHash } from "react-icons/bi";
-import { ImPlus } from "react-icons/im";
+import { RiAddLine, RiQuillPenLine } from "react-icons/ri";
 import { FiEdit2 } from "react-icons/fi";
+import { HiOutlineBookOpen } from "react-icons/hi2";
 
 // Imagens Estáticas
 import MangaPlaceholder from "../../assets/manga-placeholder.svg";
-import { useObjectUrl } from "../../hooks/useObjectUrl";
-import { groupMangaSchema } from "../../shared/validation";
+import { formatMangakaNames } from "../../shared/mangaka";
+import { getIpfsStorageStatus } from "../../services/tauri";
+import { useToast } from "../../context/ToastContext";
+import modalStyles from "../../shared/components/modal.module.css";
+import { MdStorage } from "react-icons/md";
+import { LoadingScreen } from "../../shared/components/LoadingScreen";
 
-interface MangaProps { mangaId: string; groupId: string; onCreateChapter: (mangaID: string) => void }
-function Manga({ mangaId, groupId, onCreateChapter }: MangaProps) {
+interface MangaProps { mangaId: string; mangaData: MangaData; groupId: string; onEditManga: (requestChange: boolean) => void; onCreateChapter: (mangaID: string) => void; onNavigateStorage: () => void }
+function Manga({ mangaId, mangaData, groupId, onEditManga, onCreateChapter, onNavigateStorage }: MangaProps) {
+  const { showToast } = useToast();
   const [chapters, setChapters] = useState<Chapter[]>([]);
   // Estado para guardar o manga específico filtrado do grupo
-  const [manga, setManga] = useState<MangaData | null>(null);
+  const [manga, setManga] = useState<MangaData>(mangaData);
   const [loading, setLoading] = useState(true);
-  const [canEdit, setCanEdit] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [description, setDescription] = useState("");
-  const [cover, setCover] = useState<File | null>(null);
-  const coverPreview = useObjectUrl(cover);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
+  const [canRequestChanges, setCanRequestChanges] = useState(false);
+  const [showStorageModal, setShowStorageModal] = useState(false);
 
   useEffect(() => {
     async function load() {
       try {
         setLoading(true);
 
-        // Dispara os capítulos e os dados do grupo em paralelo
-        const [chaptersData, groupData, user] = await Promise.all([
-          getMangaChapters(mangaId, groupId),
-          getGroup(groupId), // Reaproveitando sua query existente
-          getMe(),
+        // Os capítulos são independentes dos metadados do manga. Uma falha nessa
+        // consulta não deve fazer a obra parecer ausente da scan.
+        setManga(mangaData);
+        const [chaptersResult, groupResult, user] = await Promise.all([
+          getMangaChapters(mangaId, groupId).then((value) => ({ value })).catch((error) => ({ error })),
+          getGroupOwnerID(groupId).then((value) => ({ value })).catch((error) => ({ error })),
+          getMe().catch(() => null),
         ]);
-
-        setChapters(chaptersData || []);
-
-        // Filtra o manga certo dentro da lista do grupo usando o mangaId
-        if (groupData && groupData.mangas) {
-          const currentManga = groupData.mangas.find(
-            (item) => item.id === mangaId,
-          );
-          setManga(currentManga ?? null);
-          setDescription(currentManga?.description ?? "");
-          setCanEdit(groupData.ownerID === user.id);
+        if ("value" in chaptersResult) setChapters(chaptersResult.value ?? []);
+        else {
+          console.error("Erro ao buscar capítulos do manga:", chaptersResult.error);
+          setChapters([]);
+        }
+        if ("value" in groupResult) {
+          setCanRequestChanges(Boolean(user && groupResult.value === user.id));
+        } else {
+          console.error("Erro ao verificar a propriedade da scan:", groupResult.error);
+          setCanRequestChanges(false);
         }
       } catch (e) {
-        console.error("Erro ao buscar dados no front:", e);
+        console.error("Erro ao buscar os mangas da scan:", e);
         setChapters([]);
-        setManga(null);
       } finally {
         setLoading(false);
       }
     }
 
     load();
-  }, [mangaId, groupId]);
+  }, [mangaId, mangaData, groupId]);
 
-  function cancelEdit() {
-    setEditing(false);
-    setCover(null);
-    setDescription(manga?.description ?? "");
-    setMessage("");
-  }
-
-  async function saveManga(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const validation = groupMangaSchema.safeParse({ description });
-    if (!validation.success) {
-      setMessage(validation.error.issues[0]?.message ?? "Confira a descrição do manga.");
-      return;
-    }
-    setSaving(true);
-    setMessage("");
-    let uploaded: UploadedMedia | null = null;
+  async function handleCreateChapter() {
     try {
-      if (cover) uploaded = await uploadImage(cover, "MANGA_COVER");
-      await updateGroupManga(groupId, mangaId, {
-        description: validation.data.description,
-        ...(uploaded ? { mangaCoverID: uploaded.id } : {}),
-      });
-      const group = await getGroup(groupId);
-      const updatedManga = group.mangas?.find((item) => item.id === mangaId) ?? null;
-      setManga(updatedManga);
-      setDescription(updatedManga?.description ?? "");
-      setCover(null);
-      setEditing(false);
-      setMessage("Informações do manga atualizadas.");
+      const storage = await getIpfsStorageStatus();
+      if (!storage.enabled) {
+        setShowStorageModal(true);
+        return;
+      }
+      onCreateChapter(mangaId);
     } catch (error) {
-      if (uploaded) await discardImage(uploaded.id).catch(() => undefined);
-      setMessage(error instanceof Error ? error.message : "Não foi possível salvar as alterações.");
-    } finally {
-      setSaving(false);
+      showToast(error instanceof Error ? error.message : "Não foi possível verificar o armazenamento local.", "error");
     }
   }
 
-  if (loading) return <div>Loading...</div>;
+  if (loading) return <LoadingScreen label="Carregando mangá" />;
 
   // Erro de parâmetro vindo do App.tsx
   if (!mangaId || !groupId) {
@@ -123,16 +99,6 @@ function Manga({ mangaId, groupId, onCreateChapter }: MangaProps) {
     );
   }
 
-  // Se o grupo carregou mas o ID do manga não existe dentro dele
-  if (!manga) {
-    return (
-      <div>
-        {/* <button onClick={back}>Voltar</button> */}
-        <h2>Manga não encontrado neste grupo.</h2>
-      </div>
-    );
-  }
-
   return (
     <div className={styles.mangaPage}>
       <div className={styles.mangaContainer}>
@@ -144,55 +110,61 @@ function Manga({ mangaId, groupId, onCreateChapter }: MangaProps) {
           />
           <div className={styles.mangaHeaderTexts}>
             {/* Exibe o título real vindo do grupo */}
-            <h1 className={styles.mangaTitle}>{manga.title}{manga.isAdult ? " · +18" : ""}</h1>
+            <div className={styles.mangaTitleLine}>
+              <h1 className={styles.mangaTitle}>{manga.title}</h1>
+              {manga.isAdult && <span className={styles.adultBadge}>+18</span>}
+            </div>
 
             <p className={styles.mangaDescription}>{manga.description}</p>
 
             {/* Exibe o mangaká real vindo do grupo */}
-            <p>Mangaka: {manga.mangaka}</p>
+            <p className={styles.mangaAuthor}><RiQuillPenLine aria-hidden="true" /><span>{formatMangakaNames(manga.mangaka)}</span></p>
           </div>
-          {canEdit && !editing && <button type="button" className={styles.editMangaButton} onClick={() => { setDescription(manga.description); setMessage(""); setEditing(true); }}><FiEdit2 size={16} />Editar informações</button>}
+          {canRequestChanges && <button type="button" className={styles.editMangaButton} onClick={() => onEditManga(true)}><FiEdit2 size={16} />Editar Manga</button>}
         </header>
-        {editing && <form className={styles.editMangaForm} autoComplete="off" onSubmit={(event) => void saveManga(event)}>
-          <h2>Editar informações do manga</h2>
-          <label className={styles.descriptionField}>Descrição<textarea required minLength={120} maxLength={600} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-          <div className={styles.coverField}><span>Capa</span><label className={styles.coverPicker}>
-            <input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => setCover(event.target.files?.[0] ?? null)} />
-            {(coverPreview || manga.mangaCover) ? <img src={coverPreview || manga.mangaCover || ""} alt="Prévia da capa" /> : <span className={styles.coverPickerEmpty}><strong>Selecionar capa</strong><small>JPG, PNG ou WebP</small></span>}
-            {(coverPreview || manga.mangaCover) && <span className={styles.coverPickerAction}>Trocar capa</span>}
-          </label><small>A nova capa será enviada ao salvar.</small></div>
-          <div className={styles.editActions}><button type="submit" disabled={saving}>{saving ? "Salvando…" : "Salvar alterações"}</button><button type="button" className={styles.cancelEditButton} disabled={saving} onClick={cancelEdit}>Cancelar</button></div>
-        </form>}
-        {message && <p className={styles.editMessage} role="status">{message}</p>}
         {/* <button className={styles.backBtn} onClick={back} disabled={loading}>
           Voltar
         </button> */}
 
-        <hr className={styles.hrFaded} />
-
-        <h1 className={styles.chaptersTitle}>Capítulos Traduzidos</h1>
+        <div className={styles.chaptersSectionHeader}>
+          <div className={styles.chaptersHeading}><span className={styles.chaptersIcon}><HiOutlineBookOpen aria-hidden="true" /></span><h1 className={styles.chaptersTitle}>Capítulos Traduzidos</h1></div>
+          <button className={styles.createChapterBtn} type="button" onClick={() => void handleCreateChapter()}>
+            <RiAddLine size={18} />
+              <span>Criar Capítulo</span>
+          </button>
+        </div>
 
         {chapters && chapters.length ? (
-          chapters.map((c) => (
+          <div className={styles.chapterList}>{chapters.map((c) => (
             <div className={styles.chapterCard} key={c.id}>
               <BiHash size={20} />
               <span>
                 Capítulo {c.chapterNumber} • {c.chapterTitle}
               </span>
             </div>
-          ))
+          ))}</div>
         ) : (
-          <div>Nenhum capítulo ainda.</div>
+          <section className={styles.emptyChapters} aria-labelledby="empty-chapters-title">
+            <span className={styles.emptyChaptersIcon} aria-hidden="true"><HiOutlineBookOpen /></span>
+            <div className={styles.emptyChaptersCopy}>
+              <h2 id="empty-chapters-title">Nenhum capítulo cadastrado</h2>
+              <p>Esta obra ainda não tem capítulos publicados por esta scan.</p>
+            </div>
+          </section>
         )}
 
-        <button
-          className={styles.createChapterBtn}
-          onClick={() => onCreateChapter(mangaId)}
-        >
-          <ImPlus size={16} />
-          <span>Criar capítulo</span>
-        </button>
       </div>
+      {showStorageModal && <div className={modalStyles.backdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowStorageModal(false); }}>
+        <section className={modalStyles.modal} role="dialog" aria-modal="true" aria-labelledby="chapter-storage-required-title" aria-describedby="chapter-storage-required-description">
+          <span className={modalStyles.icon} aria-hidden="true"><MdStorage /></span>
+          <h2 id="chapter-storage-required-title">Armazenamento das scans desativado</h2>
+          <p id="chapter-storage-required-description">Ative o armazenamento das scans para criar capítulos desta obra.</p>
+          <div className={modalStyles.actions}>
+            <button className={modalStyles.secondaryButton} type="button" onClick={() => setShowStorageModal(false)}>Agora não</button>
+            <button className={modalStyles.primaryButton} type="button" onClick={() => { setShowStorageModal(false); onNavigateStorage(); }}>Ir para armazenamento</button>
+          </div>
+        </section>
+      </div>}
     </div>
   );
 }

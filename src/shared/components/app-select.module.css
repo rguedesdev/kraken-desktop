@@ -1,0 +1,110 @@
+.root {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  color: #f5f6fa;
+  font: inherit;
+}
+
+.trigger {
+  display: flex;
+  width: 100%;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid #ffffff24;
+  border-radius: 8px;
+  background: #282a36;
+  color: #f5f6fa;
+  font: inherit;
+  font-size: .86rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+.trigger:focus-visible,
+.trigger[aria-expanded="true"] {
+  border-color: #60a5fa;
+  outline: none;
+  box-shadow: 0 0 0 3px #60a5fa24;
+}
+
+.trigger:disabled { cursor: not-allowed; opacity: .55; }
+.trigger > span:first-child { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.placeholder { color: #adb2c1; }
+
+.chevron {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-right: 2px solid #aeb6c7;
+  border-bottom: 2px solid #aeb6c7;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform .15s ease;
+}
+
+.chevronOpen { transform: translateY(2px) rotate(225deg); }
+
+.listbox {
+  position: absolute;
+  z-index: 1200;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  padding: 6px;
+  border: 1px solid #ffffff1c;
+  border-radius: 10px;
+  background: #20232d;
+  box-shadow: 0 16px 40px #0009;
+}
+
+.searchInput {
+  width: 100%;
+  min-height: 38px;
+  margin-bottom: 5px;
+  padding: 8px 10px;
+  border: 1px solid #ffffff24;
+  border-radius: 7px;
+  outline: none;
+  background: #282a36;
+  color: #f5f6fa;
+  font: inherit;
+  font-size: .84rem;
+}
+
+.searchInput:focus-visible { border-color: #60a5fa; box-shadow: 0 0 0 2px #60a5fa24; }
+.searchInput::placeholder { color: #adb2c1; }
+
+.options { max-height: 280px; overflow-y: auto; scrollbar-color: #555d70 #20232d; scrollbar-width: thin; }
+
+.option {
+  display: flex;
+  width: 100%;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #dfe3ec;
+  font: inherit;
+  font-size: .84rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background .12s ease, color .12s ease;
+}
+
+.option:hover,
+.activeOption { background: #343746; color: #fff; }
+.selectedOption { color: #f5f6fa; }
+.selectedOption.activeOption { background: #343746; color: #fff; }
+.empty { padding: 10px; color: #adb2c1; font-size: .82rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger, .chevron, .option { transition: none; }
+}

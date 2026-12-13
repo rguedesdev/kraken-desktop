@@ -1,20 +1,29 @@
 import { GraphQLClient, gql, type RequestDocument, type Variables } from "graphql-request";
+import { assertScanStorageEnabled } from "./tauri";
 
 const API_URL = "http://localhost:5000";
 const client = new GraphQLClient(`${API_URL}/graphql`);
 
 export interface UploadedMedia { id: string; url: string; originalName: string; size: number }
 export type TranslationStatus = "ONGOING" | "PAUSED" | "COMPLETED";
+export type GroupTeamRole = "TRANSLATOR" | "REVIEWER" | "EDITOR" | "UPLOADER" | "REDRAWER" | "CLEANER" | "RAW_PROVIDER";
+export interface GroupTeamMember { id: string; userID: string; username: string; name: string; profilePicture?: string | null; role: GroupTeamRole; addedAt: string }
+export interface GroupTeamCandidate { id: string; username: string; name: string; profilePicture?: string | null }
 export interface MangaTranslation { mangaID: string; groupID: string; language: string; translationStatus: TranslationStatus; calculatedTranslationStatus: TranslationStatus; translationStatusOverride?: TranslationStatus | null; overridden: boolean; group: { id: string; name: string } }
 export interface Trackers { myanimelist?: string | null; anilist?: string | null; animeplanet?: string | null; anidb?: string | null }
-export interface Manga { id: string; title: string; aliases: string[]; mangaka: string; mangaCover?: string | null; description: string; genders: string[]; demographics: string[]; trackers?: Trackers | null; isAdult: boolean; officialPublicationStatus?: "ONGOING" | "COMPLETED" | "HIATUS" | "UNKNOWN"; officialTotalChapters?: number | null; externalMetadata?: { malId?: number | null; lastSyncedAt?: string | null; lastSyncError?: string | null } | null; translations?: MangaTranslation[] }
+export interface Manga { id: string; title: string; aliases: string[]; mangaka: string; mangaCover?: string | null; mangaCoverMedia?: { url: string } | null; description: string; genders: string[]; demographics: string[]; trackers?: Trackers | null; isAdult: boolean; officialPublicationStatus?: "ONGOING" | "COMPLETED" | "HIATUS" | "UNKNOWN"; officialTotalChapters?: number | null; externalMetadata?: { malId?: number | null; lastSyncedAt?: string | null; lastSyncError?: string | null } | null; translations?: MangaTranslation[] }
 export interface JikanMangaCandidate { malId: number; title: string; titleEnglish?: string | null; titleJapanese?: string | null; aliases: string[]; synopsis?: string | null; totalChapters?: number | null; publicationStatus: "ONGOING" | "COMPLETED" | "HIATUS" | "UNKNOWN"; rawStatus?: string | null; authors: string[]; genres: string[]; demographics: string[]; imageUrl?: string | null; malUrl?: string | null; type?: string | null; year?: number | null }
 export interface SocialMedias { site?: string | null; discord?: string | null; x?: string | null; instagram?: string | null; facebook?: string | null; youtube?: string | null; tiktok?: string | null }
-export interface Group { id: string; ownerID?: string; groupImage?: string | null; name: string; description: string; country: string; countryCode: string; countryFlag: string; socialMedias?: SocialMedias | null; stats?: { mangas: number; chapters: number; followers: number; views: number; likes: number }; mangas?: Manga[] }
+export interface Group { id: string; ownerID?: string; groupImage?: string | null; name: string; description: string; country: string; countryCode: string; countryFlag: string; socialMedias?: SocialMedias | null; stats?: { mangas: number; chapters: number; followers: number; views: number; likes: number }; mangas?: Manga[]; teamMembers?: GroupTeamMember[] }
 export interface CountryOption { code: string; name: string; flag: string }
-export interface CurrentUser { id: string; name: string; username: string; email: string; profilePicture?: string | null; accountType: string; preferences: { showAdultContent: boolean }; groups: Group[] }
+export interface CurrentUser { id: string; name: string; username: string; email: string; profilePicture?: string | null; accountType: string; preferences: { showAdultContent: boolean }; socialMedias?: Record<string, string | null> | null; trackers?: Trackers | null; groups: Group[] }
 export interface Chapter { id: string; chapterNumber: number; chapterTitle: string }
 export interface ReaderPinRequest { cid: string; telegramUrl?: string | null }
+export interface AdminDashboard { users: number; groups: number; mangas: number; popularShopItems: { itemId: string; buyers: number }[] }
+export interface AdminGroup { id: string; name: string; description: string; country: string; suspended: boolean; ownerName: string; ownerUsername: string }
+export interface AdminManga { id: string; title: string; description: string; mangaka: string; aliases: string[]; genders: string[]; demographics: string[]; trackers?: Trackers | null; mangaCover?: string | null; mangaCoverID?: string | null; mangaCoverMedia?: { url: string } | null; isAdult: boolean }
+export interface AdminGroupClaim { id: string; groupID: string; groupName: string; groupImage?: string | null; claimantName: string; claimantUsername: string; contactEmail: string; proof: string; createdAt: string; socialMedias?: Record<string, string | null> | null }
+export interface MangaChangeRequest { id: string; mangaID: string; mangaTitle: string; groupID: string; groupName: string; requesterName: string; requesterUsername: string; requesterID: string; changes: { title?: string; aliases?: string[]; description?: string; mangaka?: string; genders?: string[]; demographics?: string[]; trackers?: Trackers; trackerFields: string[]; isAdult?: boolean; mangaCoverID?: string; removeCover?: boolean }; status: "PENDING" | "PROCESSING" | "APPROVED" | "REJECTED"; createdAt: string | null; reviewNote?: string | null }
 
 async function request<T>(document: RequestDocument, variables?: Variables): Promise<T> {
   try {
@@ -43,7 +52,7 @@ export async function getMe() {
   const result = await request<{ me: CurrentUser }>(gql`
     query {
       me {
-        id name username email profilePicture accountType preferences { showAdultContent }
+        id name username email profilePicture accountType preferences { showAdultContent } socialMedias { site discord telegram x instagram facebook youtube tiktok bluesky } trackers { myanimelist anilist animeplanet anidb }
         groups { id groupImage name description country countryCode countryFlag socialMedias { site discord x instagram facebook youtube tiktok } stats { mangas chapters followers views likes } mangas { id title aliases mangaka mangaCover description genders demographics trackers{myanimelist anilist animeplanet anidb} isAdult officialPublicationStatus officialTotalChapters externalMetadata{malId lastSyncedAt lastSyncError} translations{mangaID groupID language translationStatus calculatedTranslationStatus translationStatusOverride overridden group{id name}} } }
       }
     }
@@ -83,6 +92,12 @@ export async function uploadImage(file: File, purpose: "USER_AVATAR" | "GROUP_IM
   return body.media;
 }
 
+export async function getMedia(id: string) {
+  setAuthHeader();
+  const result = await request<{ media: UploadedMedia | null }>(gql`query($id:ID!){media(id:$id){id url originalName size}}`, { id });
+  return result.media;
+}
+
 export async function discardImage(id: string) {
   const response = await fetch(`${API_URL}/uploads/images/${id}`, {
     method: "DELETE",
@@ -99,7 +114,7 @@ export async function getCountries() {
 
 export async function searchMangas(query: string) {
   setAuthHeader();
-  const result = await request<{ searchMangas: Manga[] }>(gql`query($query:String!){searchMangas(query:$query){id title aliases mangaka mangaCover description genders demographics trackers{myanimelist anilist animeplanet anidb} isAdult officialPublicationStatus officialTotalChapters externalMetadata{malId lastSyncedAt lastSyncError} translations{mangaID groupID language translationStatus calculatedTranslationStatus translationStatusOverride overridden group{id name}}}}`, { query });
+  const result = await request<{ searchMangas: Manga[] }>(gql`query($query:String!){searchMangas(query:$query){id title aliases mangaka mangaCover mangaCoverMedia{url} description genders demographics trackers{myanimelist anilist animeplanet anidb} isAdult officialPublicationStatus officialTotalChapters externalMetadata{malId lastSyncedAt lastSyncError} translations{mangaID groupID language translationStatus calculatedTranslationStatus translationStatusOverride overridden group{id name}}}}`, { query });
   return result.searchMangas;
 }
 
@@ -116,6 +131,7 @@ export async function getJikanManga(malId: number) {
 }
 
 export async function createManga(groupID: string, data: Record<string, unknown>) {
+  await assertScanStorageEnabled();
   setAuthHeader();
   const result = await request<{ createManga: Manga }>(gql`mutation($groupID:ID!,$data:CreateMangaInput!){createManga(groupID:$groupID,data:$data){id title aliases mangaka mangaCover description genders trackers{myanimelist anilist animeplanet anidb} isAdult}}`, { groupID, data });
   return result.createManga;
@@ -127,6 +143,12 @@ export async function updateManga(id: string, data: Record<string, unknown>) {
   return result.updateManga;
 }
 
+export async function createMangaChangeRequest(groupID: string, mangaID: string, changes: Record<string, unknown>) {
+  setAuthHeader();
+  const result = await request<{ createMangaChangeRequest: MangaChangeRequest }>(gql`mutation($groupID:ID!,$mangaID:ID!,$changes:MangaChangeRequestInput!){createMangaChangeRequest(groupID:$groupID,mangaID:$mangaID,changes:$changes){id mangaID mangaTitle groupID groupName requesterName requesterUsername requesterID changes{title aliases description mangaka genders demographics trackers{myanimelist anilist animeplanet anidb} trackerFields isAdult mangaCoverID removeCover} status createdAt reviewNote}}`, { groupID, mangaID, changes });
+  return result.createMangaChangeRequest;
+}
+
 export async function updateGroupManga(groupID: string, mangaID: string, data: { description?: string; mangaCoverID?: string }) {
   setAuthHeader();
   const result = await request<{ updateGroupManga: Manga }>(gql`mutation($groupID:ID!,$mangaID:ID!,$data:UpdateGroupMangaInput!){updateGroupManga(groupID:$groupID,mangaID:$mangaID,data:$data){id title mangaCover description}}`, { groupID, mangaID, data });
@@ -134,12 +156,14 @@ export async function updateGroupManga(groupID: string, mangaID: string, data: {
 }
 
 export async function addMangaToGroup(mangaID: string, groupID: string, translationLanguage?: string) {
+  await assertScanStorageEnabled();
   setAuthHeader();
   const result = await request<{ addMangaToGroup: Pick<Manga, "id" | "title"> }>(gql`mutation($mangaID:ID!,$groupID:ID!,$language:String){addMangaToGroup(mangaID:$mangaID,groupID:$groupID,translationLanguage:$language){id title}}`, { mangaID, groupID, language: translationLanguage });
   return result.addMangaToGroup;
 }
 
 export async function createGroup(data: Record<string, unknown>) {
+  await assertScanStorageEnabled();
   setAuthHeader();
   const result = await request<{ createGroup: Group }>(gql`mutation($data:CreateGroupInput!){createGroup(data:$data){id name description country countryCode countryFlag groupImage socialMedias{site discord x instagram facebook youtube tiktok}}}`, { data });
   return result.createGroup;
@@ -153,7 +177,7 @@ export async function updateGroup(id: string, data: Record<string, unknown>) {
 
 export async function updateMyProfile(data: Record<string, unknown>) {
   setAuthHeader();
-  const result = await request<{ updateMyProfile: CurrentUser }>(gql`mutation($data:UpdateProfileInput!){updateMyProfile(data:$data){id name username email profilePicture accountType preferences{showAdultContent} groups{id}}}`, { data });
+  const result = await request<{ updateMyProfile: CurrentUser }>(gql`mutation($data:UpdateProfileInput!){updateMyProfile(data:$data){id name username email profilePicture accountType preferences{showAdultContent} socialMedias{site discord telegram x instagram facebook youtube tiktok bluesky} trackers{myanimelist anilist animeplanet anidb} groups{id}}}`, { data });
   return result.updateMyProfile;
 }
 
@@ -161,10 +185,45 @@ export async function getGroup(id: string) {
   setAuthHeader();
   const result = await request<{ group: Group }>(gql`
       query GetGroup($id: ID!) {
-      group(id: $id) { id ownerID name description groupImage country countryCode countryFlag socialMedias { site discord x instagram facebook youtube tiktok } mangas { id title aliases description mangaka genders mangaCover trackers{myanimelist anilist animeplanet anidb} isAdult officialPublicationStatus officialTotalChapters externalMetadata{malId lastSyncedAt lastSyncError} translations{mangaID groupID language translationStatus calculatedTranslationStatus translationStatusOverride overridden group{id name}} } }
+      group(id: $id) { id ownerID name description groupImage country countryCode countryFlag teamMembers { id userID username name profilePicture role addedAt } socialMedias { site discord x instagram facebook youtube tiktok } mangas { id title aliases description mangaka genders mangaCover trackers{myanimelist anilist animeplanet anidb} isAdult officialPublicationStatus officialTotalChapters externalMetadata{malId lastSyncedAt lastSyncError} translations{mangaID groupID language translationStatus calculatedTranslationStatus translationStatusOverride overridden group{id name}} } }
     }
   `, { id });
   return result.group;
+}
+
+export async function findGroupTeamCandidates(groupID: string, search: string) {
+  setAuthHeader();
+  const result = await request<{ groupTeamCandidates: GroupTeamCandidate[] }>(
+    gql`query($groupID:ID!,$search:String!){groupTeamCandidates(groupID:$groupID,search:$search){id name username profilePicture}}`,
+    { groupID, search },
+  );
+  return result.groupTeamCandidates;
+}
+
+export async function setGroupTeamMember(groupID: string, memberID: string, role: GroupTeamRole) {
+  setAuthHeader();
+  const result = await request<{ setGroupTeamMember: GroupTeamMember }>(
+    gql`mutation($groupID:ID!,$memberID:ID!,$role:GroupTeamRole!){setGroupTeamMember(groupID:$groupID,memberID:$memberID,role:$role){id userID username name profilePicture role addedAt}}`,
+    { groupID, memberID, role },
+  );
+  return result.setGroupTeamMember;
+}
+
+export async function removeGroupTeamMember(groupID: string, memberID: string) {
+  setAuthHeader();
+  const result = await request<{ removeGroupTeamMember: boolean }>(
+    gql`mutation($groupID:ID!,$memberID:ID!){removeGroupTeamMember(groupID:$groupID,memberID:$memberID)}`,
+    { groupID, memberID },
+  );
+  return result.removeGroupTeamMember;
+}
+
+export async function getGroupOwnerID(groupID: string) {
+  setAuthHeader();
+  const result = await request<{ group: { id: string; ownerID: string } | null }>(gql`
+    query GetGroupOwner($id: ID!) { group(id: $id) { id ownerID } }
+  `, { id: groupID });
+  return result.group?.ownerID ?? null;
 }
 
 export async function getMangaChapters(mangaId: string, groupId: string) {
@@ -184,6 +243,7 @@ export async function getExistingChapterNumbers(mangaID: string, groupID: string
 }
 
 export async function createChapter(input: { manga: string; group: string; chapterNumber: number; chapterTitle: string; chapterType: "MAIN" | "EXTRA" | "SPECIAL" | "ONESHOT"; pages: string[]; telegramPages: string[] }) {
+  await assertScanStorageEnabled();
   setAuthHeader();
   return request<{ createChapter: { id: string } }>(gql`
     mutation ($manga: ID!, $group: ID!, $data: CreateChapterInput!) {
@@ -208,4 +268,70 @@ export async function linkMangaExternalMetadata(mangaID: string, malId: number) 
   setAuthHeader();
   const result = await request<{ linkMangaExternalMetadata: Manga }>(gql`mutation($mangaID:ID!,$malId:Int!){linkMangaExternalMetadata(mangaID:$mangaID,malId:$malId){id officialPublicationStatus officialTotalChapters externalMetadata{malId lastSyncedAt lastSyncError}}}`, { mangaID, malId });
   return result.linkMangaExternalMetadata;
+}
+
+export async function getAdminDashboard() {
+  setAuthHeader();
+  const result = await request<{ adminDashboard: AdminDashboard }>(gql`query{adminDashboard{users groups mangas popularShopItems{itemId buyers}}}`);
+  return result.adminDashboard;
+}
+
+export async function getAdminGroups() {
+  setAuthHeader();
+  const result = await request<{ adminGroups: AdminGroup[] }>(gql`query{adminGroups{id name description country suspended ownerName ownerUsername}}`);
+  return result.adminGroups;
+}
+
+export async function updateAdminGroup(id: string, name: string, description: string) {
+  setAuthHeader();
+  const result = await request<{ adminUpdateGroup: AdminGroup }>(gql`mutation($id:ID!,$name:String!,$description:String!){adminUpdateGroup(id:$id,name:$name,description:$description){id name description country suspended ownerName ownerUsername}}`, { id, name, description });
+  return result.adminUpdateGroup;
+}
+
+export async function setAdminGroupSuspended(id: string, suspended: boolean) {
+  setAuthHeader();
+  const result = await request<{ adminSetGroupSuspended: AdminGroup }>(gql`mutation($id:ID!,$suspended:Boolean!){adminSetGroupSuspended(id:$id,suspended:$suspended){id name description country suspended ownerName ownerUsername}}`, { id, suspended });
+  return result.adminSetGroupSuspended;
+}
+
+export async function getAdminMangas() {
+  setAuthHeader();
+  const result = await request<{ adminMangas: AdminManga[] }>(gql`query{adminMangas{id title description mangaka aliases genders demographics trackers{myanimelist anilist animeplanet anidb} mangaCover mangaCoverID mangaCoverMedia{url} isAdult}}`);
+  return result.adminMangas;
+}
+
+export async function getAdminMangaChangeRequests() {
+  setAuthHeader();
+  const result = await request<{ adminMangaChangeRequests: MangaChangeRequest[] }>(gql`query{adminMangaChangeRequests{id mangaID mangaTitle groupID groupName requesterName requesterUsername requesterID changes{title aliases description mangaka genders demographics trackers{myanimelist anilist animeplanet anidb} trackerFields isAdult mangaCoverID removeCover} status createdAt reviewNote}}`);
+  return result.adminMangaChangeRequests;
+}
+
+export async function reviewAdminMangaChangeRequest(id: string, approve: boolean, note?: string) {
+  setAuthHeader();
+  const result = await request<{ adminReviewMangaChangeRequest: MangaChangeRequest }>(gql`mutation($id:ID!,$approve:Boolean!,$note:String){adminReviewMangaChangeRequest(id:$id,approve:$approve,note:$note){id mangaID mangaTitle groupID groupName requesterName requesterUsername requesterID changes{title aliases description mangaka genders demographics trackers{myanimelist anilist animeplanet anidb} trackerFields isAdult mangaCoverID removeCover} status createdAt reviewNote}}`, { id, approve, note: note?.trim() || null });
+  return result.adminReviewMangaChangeRequest;
+}
+
+export async function updateAdminManga(manga: AdminManga, original: AdminManga) {
+  setAuthHeader();
+  const data = {
+    ...(manga.title !== original.title ? { title: manga.title } : {}),
+    ...(manga.description !== original.description ? { description: manga.description } : {}),
+    ...(manga.mangaka !== original.mangaka ? { mangaka: manga.mangaka } : {}),
+    isAdult: manga.isAdult,
+  };
+  const result = await request<{ updateManga: AdminManga }>(gql`mutation($id:ID!,$data:UpdateMangaInput!){updateManga(id:$id,data:$data){id title description mangaka isAdult}}`, { id: manga.id, data });
+  return result.updateManga;
+}
+
+export async function getAdminGroupClaims() {
+  setAuthHeader();
+  const result = await request<{ groupClaims: AdminGroupClaim[] }>(gql`query{groupClaims{id groupID groupName groupImage claimantName claimantUsername contactEmail proof createdAt socialMedias{site discord telegram x instagram facebook youtube tiktok bluesky orkut}}}`);
+  return result.groupClaims;
+}
+
+export async function reviewAdminGroupClaim(id: string, approve: boolean, note?: string) {
+  setAuthHeader();
+  const result = await request<{ reviewGroupClaim: { id: string } }>(gql`mutation($id:ID!,$approve:Boolean!,$note:String){reviewGroupClaim(id:$id,approve:$approve,note:$note){id}}`, { id, approve, note: note?.trim() || null });
+  return result.reviewGroupClaim;
 }

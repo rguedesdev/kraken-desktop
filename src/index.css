@@ -20,13 +20,53 @@ textarea {
   box-sizing: border-box;
 }
 
+button:not(:disabled):not([role=combobox]) {
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+button:not(:disabled):not([role=combobox]):not([data-variant="danger"]):hover {
+  background-color: var(--button-hover-bg) !important;
+  border-color: var(--button-hover-border) !important;
+  color: #fff !important;
+}
+
+button[data-variant="danger"]:not(:disabled):hover {
+  background-color: #8f263b !important;
+  border-color: #f87171 !important;
+  color: #fff !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):not([role=combobox]) {
+    transition: none;
+  }
+}
+
 :root {
   --bg-color: #282a36;
   --card-bg-color: #343746;
   --text-color-primary: #ffffff;
+  --button-hover-bg: #2563eb;
+  --button-hover-border: #2563eb;
 }
 
 body {
   background-color: var(--bg-color);
   color: var(--text-color-primary);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  border-color: #60a5fa !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px #60a5fa24 !important;
+}
+
+input[aria-invalid="true"]:focus-visible,
+textarea[aria-invalid="true"]:focus-visible,
+select[aria-invalid="true"]:focus-visible {
+  border-color: #f87171 !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px #f8717124 !important;
 }

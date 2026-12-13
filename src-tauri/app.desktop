@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Kraken Desktop
+Comment=Kraken Desktop development build
+Exec=/home/kon/Projetos/kraken-desktop/src-tauri/target/debug/app
+Icon=/home/kon/Projetos/kraken-desktop/src-tauri/icons/icon.png
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+StartupWMClass=app

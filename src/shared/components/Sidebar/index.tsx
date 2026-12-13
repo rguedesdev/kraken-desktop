@@ -1,14 +1,17 @@
-import { useState } from "react";
-import { FaBars, FaTimes, FaUserCircle } from "react-icons/fa";
+import { useEffect, useState } from "react";
+import { FaBars, FaTimes } from "react-icons/fa";
 import { FiLogOut } from "react-icons/fi";
-import { MdStorage } from "react-icons/md";
+import { FaShieldHalved } from "react-icons/fa6";
+import { MdPersonOutline, MdStorage } from "react-icons/md";
 import styles from "./sidebar.module.css";
 
 import { RxDashboard } from "react-icons/rx";
 import { ImMakeGroup } from "react-icons/im";
+import { getMe } from "../../../services/graphql";
 
 // Imagens Estáticas importadas corretamente via ESM
-import Logo from "../../../assets/tako-logo.png";
+import Logo from "../../../assets/kraken-mangas-transparent.png";
+import KrakenMark from "../../../assets/kraken-mark.png";
 
 // 1. Replicamos o tipo exato de Page do App para manter o TypeScript fortemente tipado
 type Page =
@@ -20,16 +23,23 @@ type Page =
   | { name: "catalog"; groupId?: string }
   | { name: "manageGroup"; groupId?: string }
   | { name: "profile" }
-  | { name: "storage" };
+  | { name: "storage" }
+  | { name: "admin" };
 
 // 2. Tipamos as Props que a nossa Sidebar aceita receber
 interface SidebarProps {
   setPage: React.Dispatch<React.SetStateAction<Page>>;
   onLogout: () => void;
+  onAdmin: () => void;
 }
 
-export function Sidebar({ setPage, onLogout }: SidebarProps) {
+export function Sidebar({ setPage, onLogout, onAdmin }: SidebarProps) {
   const [isOpen, setIsOpen] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    getMe().then((user) => setIsAdmin(user.accountType === "HADES")).catch(() => setIsAdmin(false));
+  }, []);
 
   return (
     <aside
@@ -51,7 +61,9 @@ export function Sidebar({ setPage, onLogout }: SidebarProps) {
           </div>
 
           <figure className={styles.figure}>
-            <img className={styles.logo} src={Logo} alt="Logo" />
+            {isOpen
+              ? <img className={styles.logo} src={Logo} alt="Kraken Mangas" />
+              : <img className={styles.krakenMark} src={KrakenMark} alt="Kraken Mangas" />}
             {isOpen && <figcaption className={styles.figcaption}></figcaption>}
           </figure>
         </header>
@@ -88,6 +100,12 @@ export function Sidebar({ setPage, onLogout }: SidebarProps) {
                 {isOpen && <span className={styles.text}>Gerenciar grupos</span>}
               </button>
             </li>
+            {isAdmin && <li className={styles.sidebarItem}>
+              <button type="button" className={styles.sidebarLink} onClick={onAdmin}>
+                <span className={styles.icon}><FaShieldHalved size={18} /></span>
+                {isOpen && <span className={styles.text}>Administração</span>}
+              </button>
+            </li>}
 
             {/* <li className={styles.sidebarItem}>
               <a className={styles.sidebarLink} href="#" data-tooltip="Sent">
@@ -113,7 +131,7 @@ export function Sidebar({ setPage, onLogout }: SidebarProps) {
                 onClick={() => setPage({ name: "profile" })}
               >
                 <span className={styles.icon}>
-                  <FaUserCircle size={18} />
+                  <MdPersonOutline size={24} />
                 </span>
                 {isOpen && <span className={styles.text}>Perfil</span>}
               </button>

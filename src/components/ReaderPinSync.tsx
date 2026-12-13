@@ -5,7 +5,6 @@ import {
   setReaderNodeOnline,
 } from "../services/graphql";
 import {
-  getReaderCollaborationEnabled,
   isReaderIpfsRunning,
   pinReaderContent,
 } from "../services/tauri";
@@ -28,8 +27,7 @@ export default function ReaderPinSync() {
       presenceCheckRunning = true;
       try {
         const token = localStorage.getItem("token");
-        const enabled = token ? await getReaderCollaborationEnabled() : false;
-        const shouldBeOnline = Boolean(enabled && await isReaderIpfsRunning());
+        const shouldBeOnline = Boolean(token && await isReaderIpfsRunning());
         if (shouldBeOnline) {
           await setReaderNodeOnline(true);
           online = true;
@@ -55,7 +53,7 @@ export default function ReaderPinSync() {
           const requests = await getReaderPinRequests();
           const completed: string[] = [];
           for (const request of requests) {
-            if (stopped) break;
+            if (stopped || !online) break;
             const retry = failures.get(request.cid);
             if (retry && retry.retryAt > Date.now()) continue;
             try {
@@ -81,9 +79,18 @@ export default function ReaderPinSync() {
     void refreshPresence();
     void processQueue();
     const heartbeatTimer = setInterval(() => void refreshPresence(), HEARTBEAT_INTERVAL_MS);
+    const localStorageUpdateHandler = (event: Event) => {
+      if ((event as CustomEvent<boolean>).detail === false && online) {
+        online = false;
+        void setReaderNodeOnline(false).catch(() => undefined);
+      }
+      void refreshPresence();
+    };
+    window.addEventListener("reader-local-storage-updated", localStorageUpdateHandler);
     return () => {
       stopped = true;
       clearInterval(heartbeatTimer);
+      window.removeEventListener("reader-local-storage-updated", localStorageUpdateHandler);
       if (queueTimer) clearTimeout(queueTimer);
       if (online) void setReaderNodeOnline(false).catch(() => undefined);
     };

@@ -33,7 +33,7 @@ p {
   --dark--secondary: hsl(218, 12%, 85%);
 
   --expanded: 16.875rem; /* 270px */
-  --collapsed: 4.5rem; /* Aumentado de 3.25rem para 4.5rem para os ícones respirarem */
+  --collapsed: 5rem;
   --item: 2.25rem;
   --brad-outer: 0.75rem;
   --frame-space: 0.5rem;
@@ -128,10 +128,23 @@ p {
 .logo {
   margin-inline: auto;
   display: block;
-  width: 150px;
+  width: 138px;
   height: auto;
-  object-fit: cover;
   filter: none;
+}
+
+.collapsed .figure {
+  height: 44px;
+  flex: 0 0 44px;
+  align-items: center;
+}
+
+.krakenMark {
+  display: block;
+  width: 42px;
+  height: 42px;
+  margin: 0 auto;
+  object-fit: contain;
 }
 
 .figcaption {
@@ -242,5 +255,6 @@ p {
   background-color: var(--bg--active);
 }
 .sidebarLink{background:none;border:0;padding:0;text-align:left;font:inherit;cursor:pointer;transition:background 160ms ease,color 160ms ease}
+.collapsed .sidebarLink{justify-content:center}
 
 .logoutList { margin-top: auto; }

@@ -1,122 +1,105 @@
-@import url("https://googleapis.com");
-
 .loginPage {
   min-height: 100vh;
   width: 100%;
   display: flex;
-  flex-direction: column;
   justify-content: center;
   align-items: center;
-  font-family: "Poppins", sans-serif;
+  padding: 32px 16px;
+  font-family: Arial, sans-serif;
 }
 
-.loginContainer {
+.signInContainer {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
-  gap: 16px;
-  background: transparent;
+  width: 100%;
+}
+
+.signInBox {
+  width: min(100%, 460px);
+  padding: clamp(24px, 6vw, 38px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(52, 55, 70, 0.98), rgba(38, 40, 52, 0.98));
+  box-shadow: 0 18px 55px rgba(0, 0, 0, 0.22);
 }
 
 .logoImage {
-  width: 300px;
+  display: block;
+  width: min(300px, 80%);
   height: auto;
-  margin-bottom: 16px;
+  margin: 0 auto 16px;
+  object-fit: contain;
 }
 
 .loginTitle {
-  font-size: 24px;
-  margin-bottom: 8px;
+  margin: 10px 0 0;
+  color: #fff;
+  font-size: clamp(1.25rem, 3.5vw, 1.5rem);
+  text-align: center;
 }
 
-/* Input Estilizado */
-.inputsContainer {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
+.signInBox form { margin-top: 26px; }
 
-/* Estrutura de empilhamento de cada bloco de campo */
 .fieldWrapper {
   display: flex;
   flex-direction: column;
-  width: 320px; /* Largura idêntica travada para todos */
+  margin-bottom: 10px;
 }
 
-/* Rótulo / Texto superior do campo */
 .fieldLabel {
-  display: block;
+  margin: 0 0 6px 2px;
   color: #d7d9e1;
-  font-size: 0.75rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  margin-bottom: 4px;
-  padding-left: 2px;
 }
 
-/* Container de referência absoluta para o ícone */
-.inputRelativeContainer {
-  position: relative;
-  width: 100%;
-}
-
-/* Input padrão idêntico para todos */
 .loginInput {
   width: 100%;
-  border: solid 1px rgba(255, 255, 255, 0.14);
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 8px;
-  padding: 14px 40px 14px 16px; /* Abre espaço na direita para o ícone */
-  color: var(--text-color-primary);
-  font-size: 14px;
   outline: none;
-  background-color: transparent;
-  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+  font: inherit;
+  transition: border-color 0.2s ease;
 }
 
 .loginInput:focus-visible { border-color: #3b82f6; }
+.inputError,
+.inputError:focus-visible { border-color: #60a5fa; }
+.loginInput::placeholder { color: #999; font-size: 14px; }
 
-/* Centralizador universal do React Icons no canto direito */
-.iconContainer {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  right: 14px;
+.helpText {
+  margin-top: 5px;
+  color: #93c5fd;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.enterBtn {
   display: flex;
   align-items: center;
-  pointer-events: none;
-  color: #60a5fa;
-}
-
-/* Texto de ajuda / Mensagem de rodapé */
-.helpText {
-  margin-top: 4px;
-  font-size: 0.7rem;
-  color: #6b7280;
-  padding-left: 2px;
-}
-.helpText[role=alert] { color: #93c5fd; font-weight: 600; }
-
-/* Botão de Entrar */
-.enterBtn {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  gap: 9px;
-  width: 320px;
-  color: #ffffff;
-  font-size: 16px;
-  background-color: #226fe4;
-  border-radius: 8px;
-  padding: 14px 0;
-  box-shadow: 0px 2px 6px rgba(0, 0, 0, 0.4);
-  border: none;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  background: #3b82f6;
+  font: inherit;
+  font-weight: 700;
   cursor: pointer;
-  transition: transform 0.2s ease;
-  margin-top: 8px;
-  font-weight: 500;
-
-  transition: background-color 0.2s ease;
+  transition: background 160ms ease, transform 160ms ease;
 }
+
+.enterBtn:hover:not(:disabled) { background: #2563eb; }
+.enterBtn:active:not(:disabled) { transform: scale(0.985); }
+.enterBtn:disabled { opacity: 0.62; cursor: wait; }
 
 .spinner {
   width: 15px;
@@ -129,23 +112,4 @@
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
-
-.enterBtn:hover {
-  background-color: #1058c5;
-}
-
-.enterBtn:active {
-  transform: scale(0.98);
-}
-
-.customToast {
-  /* Adiciona um espaçamento do topo da tela, por exemplo */
-  margin-top: 600px !important;
-
-  /* Se quiser mudar a largura dele */
-  max-width: 350px;
-
-  /* Se quiser dar um leve balanço ou mudar a animação */
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
-}
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

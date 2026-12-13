@@ -14,7 +14,13 @@
 .groupHeader {
   display: flex;
   flex-direction: row;
+  align-items: flex-start;
   gap: 16px;
+  padding: 24px;
+  border: 1px solid #ffffff14;
+  border-radius: 14px;
+  background: #343746;
+  box-shadow: 0 10px 28px #0002;
 }
 
 .editGroupButton {
@@ -49,15 +55,17 @@
 }
 
 .profileImage {
-  width: 140px;
-  height: 140px;
-  min-width: 140px;
-  flex: 0 0 140px;
-  border-radius: 10px;
+  width: 160px;
+  height: 160px;
+  min-width: 160px;
+  flex: 0 0 160px;
+  border: 1px solid #ffffff18;
+  border-radius: 8px;
   object-fit: cover;
   object-position: center;
   display: block;
   background: #282b38;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
 }
 
 .backBtn {
@@ -67,10 +75,62 @@
   height: 40px;
 }
 
-.mangasHeaderTexts {
+.groupHeaderTexts {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
+}
+
+.name {
+  margin: 0;
+  color: #fff;
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+
+.groupCountry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid #60a5fa45;
+  border-radius: 8px;
+  background: #3b82f61a;
+  color: #bfdbfe;
+  font-size: .82rem;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.groupCountry > svg {
+  flex: 0 0 auto;
+  color: #93c5fd;
+  font-size: .9rem;
+}
+
+.groupCountry > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.groupDescription {
+  max-width: 780px;
+  margin: 0;
+  padding: 14px 16px;
+  border-left: 2px solid #60a5fa88;
+  border-radius: 0 8px 8px 0;
+  background: #292c38;
+  color: #d1d3dc;
+  font-size: .94rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .hrFaded {
@@ -84,18 +144,84 @@
   opacity: .35;
 }
 
+.teamSection { display: grid; gap: 15px; margin: 24px 0; padding: 20px; border: 1px solid #ffffff12; border-radius: 14px; background: linear-gradient(145deg, #303342, #292c39); box-shadow: 0 10px 28px #0002; }
+.teamSection > .hrFaded { margin: -10px 0 0; }
+.teamHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.teamHeading h2 { display: flex; align-items: center; gap: 9px; margin: 0; color: #f4f5f8; font-size: 1.08rem; }
+.teamHeading h2 svg { color: #93c5fd; font-size: calc(1em + 8px); }
+.teamHeading p { margin-top: 5px; color: #aeb3c1; font-size: .8rem; }
+.teamCount { flex: 0 0 auto; padding: 5px 9px; border: 1px solid #ffffff14; border-radius: 999px; background: #ffffff06; color: #bfc5d3; font-size: .72rem; font-weight: 650; }
+.teamAddForm { display: grid; grid-template-columns: minmax(180px,1fr) auto; align-items: end; gap: 10px; padding: 14px; border: 1px solid #ffffff0d; border-radius: 10px; background: #24263080; }
+.teamAddForm label { display: grid; gap: 6px; color: #cbd0dc; font-size: .74rem; font-weight: 650; }
+.teamAddForm input { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid #ffffff1b; border-radius: 7px; background: #242630; color: #f4f5f8; font: inherit; font-size: .79rem; }
+.teamAddForm input:focus-visible { border-color: #60a5fa; outline: 2px solid #60a5fa55; outline-offset: 1px; }
+.teamAddForm button { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 7px; padding: 0 12px; border: 1px solid #3b82f6; border-radius: 7px; background: #3b82f6; color: #fff; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+.teamAddForm button:hover:not(:disabled) { background: #2563eb; }
+.teamAddForm button:disabled { cursor: not-allowed; opacity: .55; }
+.teamSearchResults { display: grid; gap: 5px; padding: 7px 12px; border: 1px solid #ffffff0d; border-radius: 10px; background: #24263080; }
+.teamCandidate { display: flex; min-width: 0; align-items: center; gap: 11px; padding: 8px 0; border-bottom: 1px solid #ffffff0d; }
+.teamCandidate:last-child { border-bottom: 0; }
+.teamCandidateSelected { color: #bfdbfe; }
+.teamCandidate > img { width: 42px; height: 42px; flex: 0 0 42px; border: 1px solid #ffffff16; border-radius: 50%; object-fit: cover; }
+.teamCandidate > .teamAvatar { width: 42px; height: 42px; flex-basis: 42px; }
+.candidateSelect { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 6px; margin-left: auto; padding: 0 10px; border: 1px solid #ffffff20; border-radius: 7px; background: #ffffff08; color: #dce4f2; font: inherit; font-size: .75rem; font-weight: 700; cursor: pointer; }
+.candidateSelect:hover,.teamCandidateSelected .candidateSelect { border-color: #60a5fa66; background: #3b82f626; color: #bfdbfe; }
+.teamSelection { display: grid; grid-template-columns: minmax(0,1fr) minmax(160px,.55fr) auto; align-items: end; gap: 12px; padding: 14px; border: 1px solid #60a5fa45; border-radius: 10px; background: linear-gradient(110deg,#3b82f61a,#24263080); }
+.selectedCandidate { display: flex; min-width: 0; align-items: center; gap: 11px; }
+.selectedCandidate > img { width: 46px; height: 46px; flex: 0 0 46px; border: 1px solid #60a5fa55; border-radius: 50%; object-fit: cover; }
+.selectedCandidate > .teamAvatar { width: 46px; height: 46px; flex-basis: 46px; }
+.selectedCandidate .memberIdentity small:first-child { color: #93c5fd; }
+.newMemberRole { display: grid; gap: 6px; color: #cbd0dc; font-size: .74rem; font-weight: 650; }
+.confirmTeamMember { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 7px; padding: 0 12px; border: 1px solid #3b82f6; border-radius: 7px; background: #3b82f6; color: #fff; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+.confirmTeamMember:hover:not(:disabled) { border-color: #2563eb; background: #2563eb; }
+.confirmTeamMember:disabled { cursor: wait; opacity: .55; }
+.teamList { display: grid; gap: 8px; }
+.teamMember { display: flex; min-width: 0; align-items: center; gap: 11px; padding: 11px 12px; border: 1px solid #ffffff10; border-radius: 9px; background: #ffffff04; transition: border-color 150ms ease, background-color 150ms ease; }
+.teamMember:hover { border-color: #ffffff1c; background: #ffffff07; }
+.teamMember > img,.teamAvatar { width: 38px; height: 38px; flex: 0 0 38px; border: 1px solid #ffffff16; border-radius: 50%; object-fit: cover; }
+.teamAvatar { display: grid; place-items: center; background: #3b82f626; color: #bfdbfe; font-size: .85rem; font-weight: 800; }
+.memberIdentity { display: grid; min-width: 0; gap: 3px; }
+.memberIdentity strong { overflow: hidden; color: #f4f5f8; font-size: .82rem; text-overflow: ellipsis; white-space: nowrap; }
+.memberIdentity small { color: #9da3b1; font-size: .72rem; }
+.memberRole { width: 150px; margin-left: auto; }
+.memberRoleSummary { display: inline-flex; min-width: 150px; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.memberRoleSummary > span { padding: 6px 9px; border: 1px solid #3b82f633; border-radius: 7px; background: #3b82f612; color: #bfdbfe; font-size: .72rem; font-weight: 700; }
+.memberRoleSummary button { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid #ffffff17; border-radius: 7px; background: #ffffff05; color: #aeb3c1; cursor: pointer; }
+.memberRoleSummary button:hover:not(:disabled) { border-color: #3b82f655; background: #3b82f61a; color: #bfdbfe; }
+.memberRoleSummary button:disabled { cursor: wait; opacity: .5; }
+.removeMember { display: grid; width: 35px; height: 35px; flex: 0 0 35px; place-items: center; border: 1px solid #ffffff17; border-radius: 7px; background: #ffffff05; color: #aeb3c1; cursor: pointer; }
+.removeMember:hover:not(:disabled) { border-color: #f8717145; background: #ef444412; color: #fca5a5; }
+.removeMember:disabled { cursor: wait; opacity: .5; }
+.teamError,.teamMessage,.teamEmpty { margin: 0; font-size: .8rem; line-height: 1.45; }
+.teamError { color: #fca5a5; }
+.teamMessage { color: #a7f3d0; }
+.teamEmpty { padding: 10px 2px 2px; color: #9298a7; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); }
+@media (max-width: 720px) { .teamAddForm { grid-template-columns: 1fr auto; }.teamSelection { grid-template-columns: 1fr 1fr; }.selectedCandidate { grid-column: 1 / -1; }.newMemberRole { grid-column: 1; }.confirmTeamMember { grid-column: 2; } }
+@media (max-width: 480px) { .teamSection { padding: 15px; }.teamHeading { align-items: flex-start; }.teamMember { gap: 8px; flex-wrap: wrap; }.memberRole,.memberRoleSummary { width: calc(100% - 46px); margin-left: 46px; }.memberRoleSummary { justify-content: space-between; }.removeMember { margin-left: auto; } }
+
 .mangasSectionHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 20px;
+  padding: 16px 20px;
+  border: 1px solid #ffffff12;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #343b4d, #303342 70%);
+  box-shadow: 0 10px 28px #0002;
 }
 
 .mangasTitle {
   margin: 0;
-  font-size: 22px;
+  color: #f7f8fb;
+  font-size: 1.55rem;
+  line-height: 1.15;
 }
+
+.mangasHeading { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.mangasIcon { display: grid; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; border: 1px solid #60a5fa33; border-radius: 12px; background: #3b82f61a; color: #93c5fd; font-size: 1.45rem; }
 
 .addMangaButton {
   display: inline-flex;
@@ -133,6 +259,51 @@
     minmax(0, 1fr)
   ); /* 2 colunas em telas muito pequenas */
   gap: 16px;
+}
+
+.mangasEmptyState {
+  grid-column: 1 / -1;
+  display: flex;
+  min-height: 96px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid #ffffff12;
+  border-radius: 12px;
+  background: #343746;
+  box-shadow: 0 10px 28px #0002;
+  text-align: left;
+}
+
+.mangasEmptyIcon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  place-items: center;
+  border: 1px solid #ffffff14;
+  border-radius: 12px;
+  background: #ffffff08;
+  color: #93c5fd;
+  font-size: 24px;
+}
+
+.mangasEmptyCopy {
+  display: grid;
+  gap: 5px;
+}
+
+.mangasEmptyCopy strong {
+  color: #f4f5f8;
+  font-size: .95rem;
+}
+
+.mangasEmptyCopy p {
+  margin: 0;
+  color: #adb2c1;
+  font-size: .82rem;
+  line-height: 1.5;
 }
 
 /* Simplificando os seus Media Queries antigos que estavam repetindo 1fr */

@@ -8,7 +8,9 @@ import Catalog from "./pages/Catalog";
 import ManageGroup from "./pages/ManageGroup";
 import Profile from "./pages/Profile";
 import Storage from "./pages/Storage";
+import Admin from "./pages/Admin";
 import ReaderPinSync from "./components/ReaderPinSync";
+import { setReaderNodeOnline, type Manga as MangaData } from "./services/graphql";
 
 // Sua Sidebar importada normalmente
 import { Sidebar } from "./shared/components/Sidebar/index.tsx";
@@ -20,13 +22,15 @@ type Page =
   | { name: "group"; groupId: string }
   | { name: "manga"; mangaId: string; groupId: string }
   | { name: "createChapter"; mangaId: string; groupId: string }
-  | { name: "catalog"; groupId?: string }
+  | { name: "catalog"; groupId?: string; mangaID?: string; requestChange?: boolean }
   | { name: "manageGroup"; groupId?: string }
   | { name: "profile" }
-  | { name: "storage" };
+  | { name: "storage" }
+  | { name: "admin" };
 
 export default function App() {
   const [page, setPage] = useState<Page>({ name: "login" });
+  const [selectedManga, setSelectedManga] = useState<MangaData | null>(null);
 
   // 1. Se for a tela de login, renderiza pura (sem sidebar, sem flexbox, ocupa a tela toda)
   if (page.name === "login") {
@@ -47,7 +51,9 @@ export default function App() {
       {/* 💥 AJUSTE AQUI: Passamos a função setPage para a Sidebar conseguir mudar as telas */}
       <Sidebar
         setPage={setPage}
-        onLogout={() => {
+        onAdmin={() => setPage({ name: "admin" })}
+        onLogout={async () => {
+          await setReaderNodeOnline(false).catch(() => undefined);
           localStorage.removeItem("token");
           localStorage.removeItem("user");
           setPage({ name: "login" });
@@ -77,16 +83,21 @@ export default function App() {
               groupId={page.groupId}
               onEditGroup={(groupId) => setPage({ name: "manageGroup", groupId })}
               onAddManga={(groupId) => setPage({ name: "catalog", groupId })}
-              onSelectManga={(mangaId: string) =>
-                setPage({ name: "manga", mangaId, groupId: page.groupId })
-              }
+              onNavigateStorage={() => setPage({ name: "storage" })}
+              onSelectManga={(manga: MangaData) => {
+                setSelectedManga(manga);
+                setPage({ name: "manga", mangaId: manga.id, groupId: page.groupId });
+              }}
             />
           )}
 
-          {page.name === "manga" && (
+          {page.name === "manga" && selectedManga && (
             <Manga
               mangaId={page.mangaId}
+              mangaData={selectedManga}
               groupId={page.groupId}
+              onNavigateStorage={() => setPage({ name: "storage" })}
+              onEditManga={(requestChange) => setPage({ name: "catalog", groupId: page.groupId, mangaID: page.mangaId, requestChange })}
               onCreateChapter={(mangaId: string) =>
                 setPage({
                   name: "createChapter",
@@ -110,10 +121,11 @@ export default function App() {
               }
             />
           )}
-          {page.name === "catalog" && <Catalog initialGroupID={page.groupId} />}
-          {page.name === "manageGroup" && <ManageGroup initialGroupID={page.groupId} />}
+          {page.name === "catalog" && <Catalog initialGroupID={page.groupId} initialMangaID={page.mangaID} initialRequestChange={page.requestChange} onBackToCatalog={() => setPage({ name: "catalog", groupId: page.groupId })} />}
+          {page.name === "manageGroup" && <ManageGroup initialGroupID={page.groupId} onNavigateStorage={() => setPage({ name: "storage" })} />}
           {page.name === "profile" && <Profile />}
           {page.name === "storage" && <Storage />}
+          {page.name === "admin" && <Admin />}
         </div>
       </main>
     </div>

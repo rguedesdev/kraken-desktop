@@ -11,11 +11,8 @@ import { signIn, getMe } from "../../services/graphql";
 // Style Sheet CSS
 import styles from "./login.module.css";
 
-// Ícones
-import { FaUser, FaLock } from "react-icons/fa";
-
 // Imagens Estáticas
-import Logo from "../../assets/tako-logo.png";
+import Logo from "../../assets/kraken-mangas-transparent.png";
 
 function Login({ onLogin }: { onLogin: () => void }) {
   const { showToast } = useToast();
@@ -47,38 +44,32 @@ function Login({ onLogin }: { onLogin: () => void }) {
 
   return (
     <div className={styles.loginPage}>
-      <form className={styles.loginContainer} autoComplete="off" noValidate onSubmit={handleSubmit(submit)}>
-        <img className={styles.logoImage} src={Logo} alt="Logo" />
+      <main className={styles.signInContainer}>
+        <section className={styles.signInBox} aria-labelledby="signin-title">
+          <img className={styles.logoImage} src={Logo} alt="Kraken Mangas" />
+          <h1 id="signin-title" className={styles.loginTitle}>Acesse sua conta</h1>
 
-        {/* <h1 className={styles.loginTitle}>Login</h1> */}
-
-        <div className={styles.inputsContainer}>
-          {/* 1. CAMPO COMPLEXO: USERNAME */}
-          <div className={styles.fieldWrapper}>
-            <label className={styles.fieldLabel}>Username ou Email</label>
-            <div className={styles.inputRelativeContainer}>
+          <form autoComplete="off" noValidate onSubmit={handleSubmit(submit)}>
+            <div className={styles.fieldWrapper}>
+              <label className={styles.fieldLabel} htmlFor="login">Nome de usuário ou e-mail</label>
               <input
-                className={styles.loginInput}
+                className={`${styles.loginInput} ${errors.login ? styles.inputError : ""}`}
+                id="login"
                 type="text"
-                placeholder="Digite seu username ou email"
+                placeholder="Digite seu nome de usuário ou e-mail"
                 autoComplete="off"
                 aria-invalid={Boolean(errors.login)}
                 aria-describedby={errors.login ? "login-error" : undefined}
                 {...register("login")}
               />
-              <div className={styles.iconContainer}>
-                <FaUser size={14} />
-              </div>
+              {errors.login && <p id="login-error" className={styles.helpText} role="alert">{errors.login.message}</p>}
             </div>
-            <p id="login-error" className={styles.helpText} role={errors.login ? "alert" : undefined}>{errors.login?.message ?? ""}</p>
-          </div>
 
-          {/* 2. CAMPO COMPLEXO: SENHA */}
-          <div className={styles.fieldWrapper}>
-            <label className={styles.fieldLabel}>Senha</label>
-            <div className={styles.inputRelativeContainer}>
+            <div className={styles.fieldWrapper}>
+              <label className={styles.fieldLabel} htmlFor="password">Senha</label>
               <input
-                className={styles.loginInput}
+                className={`${styles.loginInput} ${errors.password ? styles.inputError : ""}`}
+                id="password"
                 type="password"
                 placeholder="Digite sua senha"
                 autoComplete="off"
@@ -86,16 +77,16 @@ function Login({ onLogin }: { onLogin: () => void }) {
                 aria-describedby={errors.password ? "password-error" : undefined}
                 {...register("password")}
               />
-              <div className={styles.iconContainer}>
-                <FaLock size={14} />
-              </div>
+              {errors.password && <p id="password-error" className={styles.helpText} role="alert">{errors.password.message}</p>}
             </div>
-            <p id="password-error" className={styles.helpText} role={errors.password ? "alert" : undefined}>{errors.password?.message ?? ""}</p>
-          </div>
-        </div>
 
-        <button className={styles.enterBtn} disabled={isSubmitting}>{isSubmitting && <span className={styles.spinner} aria-hidden="true" />}{isSubmitting ? "Entrando…" : "Entrar"}</button>
-      </form>
+            <button className={styles.enterBtn} disabled={isSubmitting}>
+              {isSubmitting && <span className={styles.spinner} aria-hidden="true" />}
+              {isSubmitting ? "Entrando…" : "Entrar"}
+            </button>
+          </form>
+        </section>
+      </main>
     </div>
   );
 }

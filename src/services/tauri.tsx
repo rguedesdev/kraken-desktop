@@ -16,6 +16,8 @@ export interface ChapterFolderInfo {
 }
 
 export interface IpfsStorageStatus {
+  enabled: boolean;
+  running: boolean;
   configuredStorageGb: number;
   effectiveStorageMax: string | null;
   usedBytes: number | null;
@@ -26,22 +28,39 @@ export function getIpfsStorageStatus() {
   return invoke<IpfsStorageStatus>("get_ipfs_storage_status");
 }
 
+export async function assertScanStorageEnabled() {
+  const status = await getIpfsStorageStatus();
+  if (!status.enabled) {
+    throw new Error("Ative o armazenamento das scans antes de criar grupos, adicionar mangas ou publicar capítulos.");
+  }
+  if (!status.running) {
+    throw new Error("O nó IPFS das scans não está ativo. Reinicie o armazenamento na página de Armazenamento e tente publicar o capítulo novamente.");
+  }
+  if (status.storageError) {
+    throw new Error(`Não foi possível verificar o armazenamento IPFS: ${status.storageError}`);
+  }
+  return status;
+}
+
 export function setIpfsStorageLimit(storageGb: number) {
   return invoke<number>("set_ipfs_storage_limit", { storageGb });
 }
 
-export function getReaderCollaborationEnabled() { return invoke<boolean>("get_reader_collaboration_enabled"); }
+export function setGroupStorageEnabled(enabled: boolean) {
+  return invoke<boolean>("set_group_storage_enabled", { enabled });
+}
+
 export function setReaderCollaborationEnabled(enabled: boolean) { return invoke<boolean>("set_reader_collaboration_enabled", { enabled }); }
 
 export interface ReaderStorageStatus { enabled: boolean; running: boolean; configuredStorageGb: number; usedBytes: number; }
 export function getReaderStorageStatus() { return invoke<ReaderStorageStatus>("get_reader_storage_status"); }
-export function setReaderStorageLimit(storageGb: number) { return invoke<number>("set_reader_storage_limit", { storageGb }); }
+export function setCollaboratorStorageLimit(storageGb: number) { return invoke<number>("set_collaborator_storage_limit", { storageGb }); }
 export function isReaderIpfsRunning() { return invoke<boolean>("is_reader_ipfs_running"); }
 export function pinReaderContent(cid: string, telegramUrl?: string | null) {
   return invoke<void>("pin_reader_content", { cid, telegramUrl: telegramUrl ?? null });
 }
-export function restartStorageNodes(groupStorageGb: number, readerStorageGb: number) {
-  return invoke<void>("restart_storage_nodes", { groupStorageGb, readerStorageGb });
+export function restartStorageNodes(groupStorageGb: number, collaboratorStorageGb: number) {
+  return invoke<void>("restart_storage_nodes", { groupStorageGb, collaboratorStorageGb });
 }
 
 export async function uploadFolder(folder: string, onProgress?: (progress: ChapterUploadProgress) => void) {

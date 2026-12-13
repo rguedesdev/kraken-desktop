@@ -1,5 +1,5 @@
 {
-  "name": "takop-app",
+  "name": "kraken-desktop",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -12,9 +12,9 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^6.0.0",
-    "@tauri-apps/api": "^2.11.0",
-    "@tauri-apps/plugin-dialog": "~2",
-    "graphql": "^17.0.1",
+    "@tauri-apps/api": "2.11.2",
+    "@tauri-apps/plugin-dialog": "2.7.1",
+    "graphql": "^16.14.2",
     "graphql-request": "^7.4.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",

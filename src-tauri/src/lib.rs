@@ -6,7 +6,7 @@ use std::{
     process::{Child, Command, Stdio},
     sync::Mutex,
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
@@ -19,24 +19,31 @@ struct IpfsChildren {
 struct IpfsProcess(Mutex<IpfsChildren>);
 
 const MIN_IPFS_STORAGE_GB: f64 = 10.0;
-const MIN_READER_STORAGE_GB: f64 = 1.0;
+const MIN_COLLABORATOR_STORAGE_GB: f64 = 1.0;
 const BYTES_PER_GB: f64 = 1_073_741_824.0;
+static IPFS_DOWNLOAD_LOCK: Mutex<()> = Mutex::new(());
 
-fn default_reader_storage_gb() -> f64 { MIN_READER_STORAGE_GB }
+fn default_collaborator_storage_gb() -> f64 { MIN_COLLABORATOR_STORAGE_GB }
+fn default_group_storage_enabled() -> bool { false }
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoragePreferences {
-    max_storage_gb: f64,
-    #[serde(default)]
-    reader_collaboration_enabled: bool,
-    #[serde(default = "default_reader_storage_gb")]
-    reader_storage_gb: f64,
+    #[serde(alias = "maxStorageGb")]
+    group_storage_gb: f64,
+    #[serde(default = "default_group_storage_enabled")]
+    group_storage_enabled: bool,
+    #[serde(default, alias = "readerCollaborationEnabled")]
+    collaborator_storage_enabled: bool,
+    #[serde(default = "default_collaborator_storage_gb", alias = "readerStorageGb")]
+    collaborator_storage_gb: f64,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct IpfsStorageStatus {
+    enabled: bool,
+    running: bool,
     configured_storage_gb: f64,
     effective_storage_max: Option<String>,
     used_bytes: Option<u64>,
@@ -69,18 +76,49 @@ fn storage_preferences_path() -> PathBuf {
 }
 
 fn storage_preferences() -> StoragePreferences {
-    fs::read_to_string(storage_preferences_path()).ok().and_then(|contents| serde_json::from_str::<StoragePreferences>(&contents).ok()).unwrap_or(StoragePreferences { max_storage_gb: MIN_IPFS_STORAGE_GB, reader_collaboration_enabled: false, reader_storage_gb: default_reader_storage_gb() })
+    let path = storage_preferences_path();
+    let defaults = || StoragePreferences {
+        group_storage_gb: MIN_IPFS_STORAGE_GB,
+        group_storage_enabled: false,
+        collaborator_storage_enabled: false,
+        collaborator_storage_gb: default_collaborator_storage_gb(),
+    };
+    let Ok(contents) = fs::read_to_string(&path) else { return defaults() };
+    let Ok(preferences) = serde_json::from_str::<StoragePreferences>(&contents) else { return defaults() };
+
+    // Rewrite legacy keys and add the independent scan toggle without touching either IPFS repo.
+    let canonical = serde_json::to_vec_pretty(&preferences);
+    if let Ok(canonical) = canonical {
+        if canonical != contents.as_bytes() {
+            if let Some(parent) = path.parent() { let _ = fs::create_dir_all(parent); }
+            let _ = fs::write(path, canonical);
+        }
+    }
+    preferences
 }
 
-fn reader_storage_gb() -> f64 {
-    let value = storage_preferences().reader_storage_gb;
-    if value.is_finite() && value >= MIN_READER_STORAGE_GB { value } else { default_reader_storage_gb() }
+fn collaborator_storage_gb() -> f64 {
+    let value = storage_preferences().collaborator_storage_gb;
+    if value.is_finite() && value >= MIN_COLLABORATOR_STORAGE_GB { value } else { default_collaborator_storage_gb() }
 }
 
 fn configured_storage_gb() -> f64 {
-    Some(storage_preferences().max_storage_gb)
+    Some(storage_preferences().group_storage_gb)
         .filter(|value| *value >= MIN_IPFS_STORAGE_GB)
         .unwrap_or(MIN_IPFS_STORAGE_GB)
+}
+
+fn group_storage_enabled() -> bool {
+    storage_preferences().group_storage_enabled
+}
+
+fn group_ipfs_api_is_ready() -> bool {
+    reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .ok()
+        .and_then(|client| client.post("http://127.0.0.1:5001/api/v0/id").send().ok())
+        .is_some_and(|response| response.status().is_success())
 }
 
 fn apply_storage_limit(bin: &PathBuf, repo: &PathBuf) -> Result<(), String> {
@@ -154,17 +192,55 @@ async fn get_ipfs_storage_status() -> IpfsStorageStatus {
     let repo = ipfs_repo();
     let repo_for_size = repo.clone();
     let usage = tauri::async_runtime::spawn_blocking(move || repo_size_bytes(&repo_for_size)).await;
+    let running = tauri::async_runtime::spawn_blocking(group_ipfs_api_is_ready)
+        .await
+        .unwrap_or(false);
     let (used_bytes, storage_error) = match usage {
         Ok(Ok(size)) => (Some(size), None),
         Ok(Err(error)) => (None, Some(error)),
         Err(error) => (None, Some(format!("Falha ao medir o repositório IPFS: {error}"))),
     };
     IpfsStorageStatus {
+        enabled: group_storage_enabled(),
+        running,
         configured_storage_gb,
         effective_storage_max: repo_storage_max(&repo, configured_storage_gb),
         used_bytes,
         storage_error,
     }
+}
+
+fn set_group_storage_runtime(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    let path = storage_preferences_path();
+    if let Some(parent) = path.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+    let mut preferences = storage_preferences();
+    preferences.group_storage_enabled = enabled;
+    let contents = serde_json::to_vec_pretty(&preferences).map_err(|error| error.to_string())?;
+    fs::write(path, contents).map_err(|error| error.to_string())?;
+
+    let state = app.state::<IpfsProcess>();
+    let mut processes = state.0.lock().map_err(|error| error.to_string())?;
+    if enabled {
+        if !group_ipfs_api_is_ready() {
+            if let Some(child) = start_ipfs_daemon()? { processes.groups = Some(child); }
+        }
+    } else if let Some(mut child) = processes.groups.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    } else if group_ipfs_api_is_ready() {
+        let _ = Command::new(ipfs_bin())
+            .args(["shutdown"])
+            .env("IPFS_PATH", ipfs_repo())
+            .output();
+    }
+    Ok(enabled)
+}
+
+#[tauri::command]
+async fn set_group_storage_enabled(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || set_group_storage_runtime(app, enabled))
+        .await
+        .map_err(|error| format!("Falha ao atualizar o armazenamento das scans: {error}"))?
 }
 
 #[derive(Serialize)]
@@ -184,39 +260,58 @@ fn get_reader_storage_status() -> ReaderStorageStatus {
     let repo = reader_repo();
     let used_bytes = directory_size(&repo.join("blocks")).unwrap_or(0);
     ReaderStorageStatus {
-        enabled: storage_preferences().reader_collaboration_enabled,
+        enabled: storage_preferences().collaborator_storage_enabled,
         running: reader_ipfs_api_is_ready(),
-        configured_storage_gb: reader_storage_gb(),
+        configured_storage_gb: collaborator_storage_gb(),
         used_bytes,
     }
 }
 
 #[tauri::command]
-fn set_reader_storage_limit(storage_gb: f64) -> Result<f64, String> {
-    if !storage_gb.is_finite() || storage_gb < MIN_READER_STORAGE_GB {
-        return Err(format!("O espaço mínimo para colaboração como leitor é de {MIN_READER_STORAGE_GB:.1} GB."));
+fn set_collaborator_storage_limit(storage_gb: f64) -> Result<f64, String> {
+    if !storage_gb.is_finite() || storage_gb < MIN_COLLABORATOR_STORAGE_GB {
+        return Err(format!("O espaço mínimo para colaboração como leitor é de {MIN_COLLABORATOR_STORAGE_GB:.1} GB."));
     }
     let path = storage_preferences_path();
     if let Some(parent) = path.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
     let mut preferences = storage_preferences();
-    preferences.reader_storage_gb = storage_gb;
+    preferences.collaborator_storage_gb = storage_gb;
     let contents = serde_json::to_vec_pretty(&preferences).map_err(|error| error.to_string())?;
     fs::write(path, contents).map_err(|error| error.to_string())?;
     Ok(storage_gb)
 }
 
-#[tauri::command]
-fn get_reader_collaboration_enabled() -> bool { storage_preferences().reader_collaboration_enabled }
-
-#[tauri::command]
-fn set_reader_collaboration_enabled(enabled: bool) -> Result<bool, String> {
+fn set_reader_collaboration_runtime(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
     let path = storage_preferences_path();
     if let Some(parent) = path.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
     let mut preferences = storage_preferences();
-    preferences.reader_collaboration_enabled = enabled;
+    preferences.collaborator_storage_enabled = enabled;
     let contents = serde_json::to_vec_pretty(&preferences).map_err(|error| error.to_string())?;
     fs::write(path, contents).map_err(|error| error.to_string())?;
+
+    let state = app.state::<IpfsProcess>();
+    let mut processes = state.0.lock().map_err(|error| error.to_string())?;
+    if enabled {
+        if !reader_ipfs_api_is_ready() {
+            if let Some(child) = start_reader_ipfs_daemon()? { processes.reader = Some(child); }
+        }
+    } else if let Some(mut child) = processes.reader.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    } else if reader_ipfs_api_is_ready() {
+        let _ = Command::new(ipfs_bin())
+            .args(["shutdown"])
+            .env("IPFS_PATH", reader_repo())
+            .output();
+    }
     Ok(enabled)
+}
+
+#[tauri::command]
+async fn set_reader_collaboration_enabled(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || set_reader_collaboration_runtime(app, enabled))
+        .await
+        .map_err(|error| format!("Falha ao atualizar o nó colaborador: {error}"))?
 }
 
 #[tauri::command]
@@ -231,7 +326,7 @@ fn set_ipfs_storage_limit(storage_gb: f64) -> Result<f64, String> {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let mut preferences = storage_preferences();
-    preferences.max_storage_gb = storage_gb;
+    preferences.group_storage_gb = storage_gb;
     let contents = serde_json::to_vec_pretty(&preferences).map_err(|error| error.to_string())?;
     fs::write(path, contents).map_err(|error| error.to_string())?;
     Ok(storage_gb)
@@ -451,6 +546,7 @@ fn migrate_legacy_group_repo() -> Result<(), String> {
    DOWNLOAD E EXTRAÇÃO AUTOMÁTICA
 ========================= */
 fn download_ipfs_if_needed() -> Result<(), String> {
+    let _download_guard = IPFS_DOWNLOAD_LOCK.lock().map_err(|error| error.to_string())?;
     let bin_path = ipfs_bin();
     if bin_path.exists() {
         return Ok(()); // Já baixado!
@@ -561,7 +657,7 @@ fn prepare_reader_repo() -> Result<(), String> {
     let bin = ipfs_bin();
     let repo = reader_repo();
     init_repo(&bin, &repo)?;
-    let max = format!("{}B", (reader_storage_gb() * BYTES_PER_GB) as u64);
+    let max = format!("{}B", (collaborator_storage_gb() * BYTES_PER_GB) as u64);
     for args in [
         vec!["config", "Addresses.API", "/ip4/127.0.0.1/tcp/5002"],
         vec!["config", "Addresses.Gateway", "/ip4/127.0.0.1/tcp/8082"],
@@ -681,7 +777,7 @@ async fn is_reader_ipfs_running() -> bool {
 
 #[tauri::command]
 async fn pin_reader_content(cid: String, telegram_url: Option<String>) -> Result<(), String> {
-    if !storage_preferences().reader_collaboration_enabled { return Err("Ative o armazenamento de colaborador antes de fixar capítulos.".into()); }
+    if !storage_preferences().collaborator_storage_enabled { return Err("Ative o armazenamento de colaborador antes de fixar capítulos.".into()); }
     tauri::async_runtime::spawn_blocking(move || pin_reader_content_blocking(cid, telegram_url))
         .await
         .map_err(|error| format!("A tarefa de armazenamento foi interrompida: {error}"))?
@@ -702,10 +798,12 @@ fn stop_ipfs_children(app: &tauri::AppHandle) {
 
 fn restart_ipfs_nodes(app: tauri::AppHandle) -> Result<(), String> {
     stop_ipfs_children(&app);
-    if let Some(child) = start_ipfs_daemon()? {
-        app.state::<IpfsProcess>().0.lock().unwrap().groups = Some(child);
+    if group_storage_enabled() {
+        if let Some(child) = start_ipfs_daemon()? {
+            app.state::<IpfsProcess>().0.lock().unwrap().groups = Some(child);
+        }
     }
-    if storage_preferences().reader_collaboration_enabled {
+    if storage_preferences().collaborator_storage_enabled {
         if let Some(child) = start_reader_ipfs_daemon()? {
             app.state::<IpfsProcess>().0.lock().unwrap().reader = Some(child);
         }
@@ -717,11 +815,11 @@ fn restart_ipfs_nodes(app: tauri::AppHandle) -> Result<(), String> {
 async fn restart_storage_nodes(
     app: tauri::AppHandle,
     group_storage_gb: f64,
-    reader_storage_gb: f64,
+    collaborator_storage_gb: f64,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         set_ipfs_storage_limit(group_storage_gb)?;
-        set_reader_storage_limit(reader_storage_gb)?;
+        set_collaborator_storage_limit(collaborator_storage_gb)?;
         restart_ipfs_nodes(app)
     })
         .await
@@ -818,6 +916,9 @@ fn upload_folder_to_ipfs_blocking(
     api_url: String,
     auth_token: String,
 ) -> Result<Vec<UploadedImage>, String> {
+    if !group_storage_enabled() {
+        return Err("Ative o armazenamento das scans antes de publicar capítulos.".into());
+    }
     let bin = ipfs_bin();
     let repo = ipfs_repo();
     let mut result = Vec::new();
@@ -875,7 +976,7 @@ fn upload_folder_to_ipfs_blocking(
             .ok_or_else(|| format!("{name} não contém uma imagem JPEG, PNG ou WebP válida."))?;
         let upload_name = telegram_upload_filename(&name, mime);
 
-        let output = match Command::new(&bin)
+        let mut child = match Command::new(&bin)
             .args([
                 "add",
                 "-Q",
@@ -884,10 +985,48 @@ fn upload_folder_to_ipfs_blocking(
                 path.to_str().unwrap(),
             ])
             .env("IPFS_PATH", &repo)
-            .output() {
-            Ok(output) => output,
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn() {
+            Ok(child) => child,
             Err(error) => {
                 let reason = format!("Falha ao iniciar o IPFS para armazenar {name}: {error}");
+                emit_chapter_upload_progress(&app, ChapterUploadProgress {
+                    completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
+                });
+                return Err(reason);
+            }
+        };
+        let ipfs_started_at = Instant::now();
+        let ipfs_timeout = Duration::from_secs(300);
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => break,
+                Ok(None) if ipfs_started_at.elapsed() < ipfs_timeout => thread::sleep(Duration::from_millis(250)),
+                Ok(None) => {
+                    let _ = child.kill();
+                    let _ = child.wait_with_output();
+                    let reason = format!("O IPFS demorou mais de 5 minutos para armazenar {name}. Verifique se o nó IPFS está ativo e tente novamente.");
+                    emit_chapter_upload_progress(&app, ChapterUploadProgress {
+                        completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
+                    });
+                    return Err(reason);
+                }
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait_with_output();
+                    let reason = format!("Não foi possível verificar o envio de {name} ao IPFS: {error}");
+                    emit_chapter_upload_progress(&app, ChapterUploadProgress {
+                        completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
+                    });
+                    return Err(reason);
+                }
+            }
+        }
+        let output = match child.wait_with_output() {
+            Ok(output) => output,
+            Err(error) => {
+                let reason = format!("Não foi possível obter o resultado do IPFS para {name}: {error}");
                 emit_chapter_upload_progress(&app, ChapterUploadProgress {
                     completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
                 });
@@ -1000,18 +1139,49 @@ fn upload_folder_to_ipfs_blocking(
 ========================= */
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // On KDE Wayland, GTK can otherwise start the WebView through XWayland.
+    // In that mode KWin sees the Cargo executable name (`app`) as the window
+    // identity and cannot match the configured GTK application ID or desktop
+    // entry. Keep an explicitly chosen backend untouched, but prefer native
+    // Wayland whenever this is a Wayland session.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_DISPLAY").is_some()
+        && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
+    {
+        std::env::set_var("GDK_BACKEND", "wayland");
+    }
+
+    // Keep the runtime context authoritative. This is the value consumed by
+    // Tauri when it creates the GTK event loop and forwards the application ID
+    // to the Wayland xdg_toplevel surface.
+    let mut context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    {
+        context.config_mut().app.enable_gtk_app_id = true;
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(IpfsProcess(Mutex::new(IpfsChildren::default())))
         .setup(|app| {
             let handle = app.handle().clone();
 
+            // Define the Linux task/window icon at runtime as well. This avoids
+            // the desktop environment falling back to the generic Wry/Tauri icon.
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_icon(tauri::image::Image::new(
+                    include_bytes!("../icons/window-icon.rgba"),
+                    128,
+                    128,
+                ))?;
+            }
+
             // 1. Criamos os itens do menu da bandeja
             let show_menu_item =
-                tauri::menu::MenuItem::with_id(app, "show", "Abrir Takop", true, None::<&str>)
+                tauri::menu::MenuItem::with_id(app, "show", "Abrir Kraken Desktop", true, None::<&str>)
                     .unwrap();
             let quit_menu_item =
-                tauri::menu::MenuItem::with_id(app, "quit", "Sair do Takop", true, None::<&str>)
+                tauri::menu::MenuItem::with_id(app, "quit", "Sair do Kraken Desktop", true, None::<&str>)
                     .unwrap();
 
             // Colocamos "Abrir" primeiro e depois o "Sair" com uma linha separadora entre eles
@@ -1025,13 +1195,20 @@ pub fn run() {
             )
             .unwrap();
 
+            // Use the branded tray asset explicitly. The default window icon can
+            // resolve to the platform fallback (the old generic Tauri mark).
+            let tray_icon = tauri::image::Image::new(
+                include_bytes!("../icons/tray-icon.rgba"),
+                32,
+                32,
+            );
             let _tray = tauri::tray::TrayIconBuilder::new()
-                .icon(app.default_window_icon().unwrap().clone())
+                .icon(tray_icon)
                 .menu(&menu)
                 .on_menu_event(|app_handle, event| {
                     match event.id.as_ref() {
                         "show" => {
-                            // Garante a abertura via clique direito -> Abrir Takop
+                            // Garante a abertura via clique direito -> Abrir Kraken Desktop
                             if let Some(window) = app_handle.get_webview_window("main") {
                                 let _ = window.show();
                                 let _ = window.set_focus();
@@ -1072,16 +1249,19 @@ pub fn run() {
 
             // Inicia o IPFS em outra thread normalmente
             thread::spawn(move || {
-                match start_ipfs_daemon() {
-                    Ok(Some(child)) => { let app_state = handle.state::<IpfsProcess>(); let mut process_guard = app_state.0.lock().unwrap(); process_guard.groups = Some(child); }
-                    Ok(None) => {}
-                    Err(e) => eprintln!("❌ Falha crítica ao configurar/iniciar IPFS: {}", e),
+                let preferences = storage_preferences();
+                if preferences.group_storage_enabled {
+                    match start_ipfs_daemon() {
+                        Ok(Some(child)) => { let app_state = handle.state::<IpfsProcess>(); let mut process_guard = app_state.0.lock().unwrap(); process_guard.groups = Some(child); }
+                        Ok(None) => {}
+                        Err(e) => eprintln!("❌ Falha ao iniciar armazenamento das scans: {}", e),
+                    }
                 }
-                if storage_preferences().reader_collaboration_enabled {
+                if preferences.collaborator_storage_enabled {
                     match start_reader_ipfs_daemon() {
                         Ok(Some(child)) => { let app_state = handle.state::<IpfsProcess>(); let mut process_guard = app_state.0.lock().unwrap(); process_guard.reader = Some(child); }
                         Ok(None) => {}
-                        Err(error) => eprintln!("❌ Falha ao iniciar o nó IPFS separado do leitor: {error}"),
+                        Err(e) => eprintln!("❌ Falha ao iniciar armazenamento do leitor colaborador: {}", e),
                     }
                 }
             });
@@ -1093,15 +1273,15 @@ pub fn run() {
             inspect_manga_folder,
             get_ipfs_storage_status,
             set_ipfs_storage_limit,
-            get_reader_collaboration_enabled,
+            set_group_storage_enabled,
             set_reader_collaboration_enabled,
             get_reader_storage_status,
-            set_reader_storage_limit,
+            set_collaborator_storage_limit,
             is_reader_ipfs_running,
             pin_reader_content,
             restart_storage_nodes
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Erro ao buildar aplicação tauri")
         .run(|app_handle, event| match event {
             RunEvent::WindowEvent {
