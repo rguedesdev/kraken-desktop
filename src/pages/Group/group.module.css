@@ -194,6 +194,9 @@
 .removeMember:disabled { cursor: wait; opacity: .5; }
 .teamError,.teamMessage,.teamEmpty { margin: 0; font-size: .8rem; line-height: 1.45; }
 .teamError { color: #fca5a5; }
+.teamError { color: #93c5fd !important; font-weight: 400 !important; }
+.teamError::before, .teamAddForm small[role=alert]::before { content: "※ "; }
+.teamAddForm small[role=alert] { color: #93c5fd !important; font-weight: 400 !important; }
 .teamMessage { color: #a7f3d0; }
 .teamEmpty { padding: 10px 2px 2px; color: #9298a7; }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); }

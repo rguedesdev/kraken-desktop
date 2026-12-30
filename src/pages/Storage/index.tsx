@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MdStorage } from "react-icons/md";
+import { FiCopy } from "react-icons/fi";
 import { RiArrowDownSLine, RiArrowUpSLine, RiInformationLine } from "react-icons/ri";
 import { useToast } from "../../context/ToastContext";
-import { getIpfsStorageStatus, getReaderStorageStatus, restartStorageNodes, setGroupStorageEnabled, setReaderCollaborationEnabled, type IpfsStorageStatus, type ReaderStorageStatus } from "../../services/tauri";
+import { getIpfsStorageStatus, getReaderStorageStatus, getStoragePaths, restartStorageNodes, setGroupStorageEnabled, setReaderCollaborationEnabled, type IpfsStorageStatus, type ReaderStorageStatus, type StoragePaths } from "../../services/tauri";
 import styles from "./storage.module.css";
 import modalStyles from "../../shared/components/modal.module.css";
 
@@ -98,6 +99,7 @@ export default function Storage() {
   const [restarting, setRestarting] = useState(false);
   const [changesSaved, setChangesSaved] = useState(false);
   const [message, setMessage] = useState("");
+  const [storagePaths, setStoragePaths] = useState<StoragePaths | null>(null);
   const readerStartupLoaded = useRef(false);
   const readerCollaborationRef = useRef(false);
   const refreshRequest = useRef(0);
@@ -156,8 +158,24 @@ export default function Storage() {
     await Promise.all([groupStatusRequest, readerStatusRequest]);
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void getStoragePaths().then(setStoragePaths).catch(() => undefined);
+  }, []);
+
+  async function copyStoragePath(path: string) {
+    try {
+      await navigator.clipboard.writeText(path);
+      showToast("Caminho copiado.", "success");
+    } catch {
+      setMessage("Não foi possível copiar o caminho automaticamente.");
+    }
+  }
 
   async function toggleGroupStorage(enabled: boolean) {
+    // Invalidate an older refresh started before the toggle. Otherwise that
+    // request can finish after activation and put the stale "disabled" state
+    // back into the UI while the daemon is already starting.
+    refreshRequest.current += 1;
     setGroupStorageEnabledState(enabled);
     setGroupStoragePending(enabled ? true : null);
     setSavingGroupStorage(true);
@@ -340,9 +358,24 @@ export default function Storage() {
           <UsageProgress percent={readerUsagePercent} loading={readerLoading} label="Espaço usado no armazenamento do leitor" valueText={`${formatBytes(readerUsedBytes)} de ${formatBytes(readerMaxBytes)}`} alwaysShowPercent />
         </div>
       </section>
+      <details className={styles.pathsPanel}>
+        <summary><span>Onde os arquivos ficam armazenados?</span><RiArrowDownSLine aria-hidden="true" /></summary>
+        <div className={styles.pathsContent}>
+          <p>Os arquivos ficam neste computador, dentro do repositório IPFS. Não apague nem altere essas pastas enquanto o Kraken Desktop estiver aberto.</p>
+          <div className={styles.pathRow}>
+            <div><strong>Armazenamento das scans</strong><code>{storagePaths?.groupRepository ?? "Consultando caminho…"}</code></div>
+            <button type="button" aria-label="Copiar caminho do armazenamento das scans" disabled={!storagePaths} onClick={() => storagePaths && void copyStoragePath(storagePaths.groupRepository)}><FiCopy aria-hidden="true" /> Copiar</button>
+          </div>
+          <div className={styles.pathRow}>
+            <div><strong>Armazenamento do leitor colaborador</strong><code>{storagePaths?.collaboratorRepository ?? "Consultando caminho…"}</code></div>
+            <button type="button" aria-label="Copiar caminho do armazenamento colaborativo" disabled={!storagePaths} onClick={() => storagePaths && void copyStoragePath(storagePaths.collaboratorRepository)}><FiCopy aria-hidden="true" /> Copiar</button>
+          </div>
+          <p className={styles.pathsNote}>O tamanho exibido inclui índices e dados internos do IPFS. Depois de uma limpeza, o uso pode não voltar exatamente a zero.</p>
+        </div>
+      </details>
       {restartRequired && !changesSaved && (
         <div className={styles.restartNotice} role="status">
-          <span>As alterações de armazenamento serão aplicadas ao reiniciar os nós IPFS. O Takop continuará aberto.</span>
+          <span>As alterações de armazenamento serão aplicadas ao reiniciar os nós IPFS. O Kraken continuará aberto.</span>
           <button type="button" onClick={() => void restartNow()} disabled={restarting}>
             {restarting ? "Aplicando…" : "Salvar alterações"}
           </button>

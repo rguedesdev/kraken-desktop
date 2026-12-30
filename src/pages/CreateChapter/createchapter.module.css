@@ -79,7 +79,7 @@
 }
 
 .createChapterInput:focus-visible { border-color: #3b82f6; }
-.createChapterInput[aria-invalid="true"] { border-color: #f87171; box-shadow: 0 0 0 2px #f8717133; }
+.createChapterInput[aria-invalid="true"] { border-color: #60a5fa !important; box-shadow: 0 0 0 2px #60a5fa24 !important; }
 
 /* Centralizador universal do React Icons no canto direito */
 .iconContainer {
@@ -101,6 +101,7 @@
   padding-left: 2px;
 }
 .helpText[role=alert] { color: #f87171; font-weight: 400; }
+.helpText[role=alert] { color: #93c5fd !important; font-weight: 400 !important; }
 
 /* Botão de Entrar */
 .createBtn {
@@ -427,7 +428,7 @@
   .queueSummary,
   .reviewCard > footer { align-items: flex-start; flex-direction: column; }
 }
-.modalUploadProgress{display:grid;gap:9px;width:100%}.uploadProgressMeta{display:flex;justify-content:space-between;gap:12px;color:#aeb3c1}.uploadProgressMeta strong{color:#e3e5eb}.uploadProgressTrack{position:relative;height:12px;overflow:hidden;border-radius:6px;background:#171922}.uploadProgressFill{display:block;height:100%;border-radius:inherit;background:#36c98f;transition:width .2s ease}.uploadError{margin-top:12px;padding:12px 14px;border:1px solid #f04a6844;border-radius:8px;background:#f04a6810;color:#ffb0be;line-height:1.5;overflow-wrap:anywhere}
+.modalUploadProgress{display:grid;gap:9px;width:100%}.uploadProgressMeta{display:flex;justify-content:space-between;gap:12px;color:#aeb3c1}.uploadProgressMeta strong{color:#e3e5eb}.uploadProgressTrack{position:relative;height:12px;overflow:hidden;border-radius:6px;background:#171922}.uploadProgressFill{display:block;height:100%;border-radius:inherit;background:#3b82f6;transition:width .2s ease}.uploadError{margin-top:12px;padding:12px 14px;border:1px solid #f04a6844;border-radius:8px;background:#f04a6810;color:#ffb0be;line-height:1.5;overflow-wrap:anywhere}
 .pageUploadProgress{display:grid;gap:7px}.pageUploadProgressHeader{display:flex;justify-content:space-between;gap:10px;color:#c5cad6;font-size:.76rem}.pageUploadProgressHeader span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pageUploadProgressHeader strong{flex:none}
 
 .createBtn{width:min(320px,100%);min-height:48px;padding:12px 20px;text-align:center}
@@ -441,7 +442,7 @@
 .createChapterForm>.createBtn{margin:2px auto 0}
 .folderPicker{background:transparent}
 .batchFolderFieldset{display:grid;gap:14px;min-width:0;padding:14px;border:1px solid #ffffff18;border-radius:10px}.batchFolderFieldset legend{display:table;margin-inline:auto;padding:0 7px;color:#f4f5f8;font-size:.86rem;font-weight:700}.batchFolderFieldset .batchHelp{margin:0;text-align:center}
-.createChapterInput:focus-visible{border-color:#60a5fa;outline:none;box-shadow:0 0 0 3px #60a5fa24}.createChapterInput[aria-invalid="true"]:focus-visible{border-color:#f87171;outline:none;box-shadow:0 0 0 3px #f8717124}
+.createChapterInput:focus-visible{border-color:#60a5fa;outline:none;box-shadow:0 0 0 3px #60a5fa24}.createChapterInput[aria-invalid="true"]:focus-visible{border-color:#60a5fa !important;outline:none;box-shadow:0 0 0 3px #60a5fa24 !important}
 .folderFieldset{min-width:0;padding:8px 14px;border:1px solid #ffffff18;border-radius:10px}.folderFieldset .fieldLabel{display:table;margin-inline:auto;padding:0 7px;text-align:center}.folderFieldset .folderPicker{justify-content:center;padding:0;border:0}.folderFieldset .selectedFolder{flex:0 1 560px}.folderFieldset .helpText{margin-top:16px;margin-bottom:0;text-align:center}
 .typeFieldset{min-width:0;padding:14px;border:1px solid #ffffff18;border-radius:10px}.typeFieldset .fieldLabel{display:table;margin-inline:auto;padding:0 7px}.typeFieldset .helpText{margin-top:16px;margin-bottom:0}
 .modeTabs::before{display:none}.modeTabs{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-height:0;padding:5px}.modeTabs button{position:relative;z-index:1;width:100%;padding:11px 14px;border:1px solid #ffffff14;border-radius:7px;background:#343746;color:#b8bfce;font:inherit;font-size:.84rem;font-weight:650;cursor:pointer;transition:none}.modeTabs button:hover:not(:disabled){background:#3b3f4e;color:#fff}.modeTabs button.activeTab{border-color:#3b82f6;background:#3b82f6;color:#fff}.modeTabs button:disabled{cursor:wait;opacity:.55}

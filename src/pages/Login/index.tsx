@@ -1,4 +1,5 @@
 // Imports Principais
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signInSchema } from "../../shared/validation";
@@ -6,7 +7,7 @@ import type { z } from "zod";
 import { useToast } from "../../context/ToastContext";
 
 // Requisições GraphQL
-import { signIn, getMe } from "../../services/graphql";
+import { completeTwoFactorSignIn, signIn, getMe } from "../../services/graphql";
 
 // Style Sheet CSS
 import styles from "./login.module.css";
@@ -16,18 +17,24 @@ import Logo from "../../assets/kraken-mangas-transparent.png";
 
 function Login({ onLogin }: { onLogin: () => void }) {
   const { showToast } = useToast();
+  const [challenge, setChallenge] = useState<{ id: string; method: "APP" | "EMAIL" } | null>(null);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof signInSchema>>({ resolver: zodResolver(signInSchema), mode: "onTouched" });
 
   async function submit({ login, password }: z.infer<typeof signInSchema>) {
     try {
       const result = await signIn(login, password);
+      if (result.signIn.requiresTwoFactor && result.signIn.challengeID && result.signIn.twoFactorMethod) {
+        setChallenge({ id: result.signIn.challengeID, method: result.signIn.twoFactorMethod });
+        return;
+      }
+      if (!result.signIn.token) throw new Error("Não foi possível concluir o login.");
       localStorage.setItem("token", result.signIn.token);
       let user;
       try {
         user = await getMe();
       } catch (error) {
         localStorage.removeItem("token");
-        throw new Error(`Login aceito, mas falhou ao carregar o perfil: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Login aceito, mas falhou ao carregar o perfil: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
       }
       localStorage.setItem("user", JSON.stringify(user));
       onLogin();
@@ -42,14 +49,32 @@ function Login({ onLogin }: { onLogin: () => void }) {
     }
   }
 
+  async function submitTwoFactor(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    try {
+      const result = await completeTwoFactorSignIn(challenge!.id, String(data.get("code") ?? ""), String(data.get("recoveryCode") ?? ""));
+      if (!result.completeTwoFactorSignIn.token) throw new Error("Não foi possível concluir o login.");
+      localStorage.setItem("token", result.completeTwoFactorSignIn.token);
+      const user = await getMe();
+      localStorage.setItem("user", JSON.stringify(user));
+      onLogin();
+    } catch (error) { showToast(error instanceof Error ? error.message : "Código inválido.", "error"); }
+  }
+
   return (
     <div className={styles.loginPage}>
       <main className={styles.signInContainer}>
         <section className={styles.signInBox} aria-labelledby="signin-title">
           <img className={styles.logoImage} src={Logo} alt="Kraken Mangas" />
-          <h1 id="signin-title" className={styles.loginTitle}>Acesse sua conta</h1>
+          <h1 id="signin-title" className={styles.loginTitle}>{challenge ? "Confirme sua identidade" : "Acesse sua conta"}</h1>
 
-          <form autoComplete="off" noValidate onSubmit={handleSubmit(submit)}>
+          {challenge ? <form autoComplete="off" onSubmit={submitTwoFactor}>
+            <p className={styles.twoFactorMessage}>Digite o código {challenge.method === "APP" ? "do seu aplicativo autenticador" : "enviado para seu e-mail"}.</p>
+            <div className={styles.fieldWrapper}><label className={styles.fieldLabel} htmlFor="code">Código de segurança</label><input className={styles.loginInput} id="code" name="code" inputMode="numeric" placeholder="000000" autoComplete="off" required /></div>
+            <div className={styles.fieldWrapper}><label className={styles.fieldLabel} htmlFor="recoveryCode">Código de recuperação (opcional)</label><input className={styles.loginInput} id="recoveryCode" name="recoveryCode" placeholder="xxxxxx-xxxxxx" autoComplete="off" /></div>
+            <button className={styles.enterBtn}>Continuar</button>
+          </form> : <form autoComplete="off" noValidate onSubmit={handleSubmit(submit)}>
             <div className={styles.fieldWrapper}>
               <label className={styles.fieldLabel} htmlFor="login">Nome de usuário ou e-mail</label>
               <input
@@ -84,7 +109,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
               {isSubmitting && <span className={styles.spinner} aria-hidden="true" />}
               {isSubmitting ? "Entrando…" : "Entrar"}
             </button>
-          </form>
+          </form>}
         </section>
       </main>
     </div>

@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import type { z } from "zod";
 import { FiInfo } from "react-icons/fi";
 import { VscArrowSwap } from "react-icons/vsc";
 import { HiOutlineBookOpen } from "react-icons/hi2";
@@ -21,13 +24,16 @@ import {
 } from "../../services/graphql";
 import styles from "../admin.module.css";
 import { useObjectUrl } from "../../hooks/useObjectUrl";
-import { catalogMangaSchema } from "../../shared/validation";
+import { catalogFormSchema, catalogMangaSchema } from "../../shared/validation";
 import { assertScanStorageEnabled, getIpfsStorageStatus } from "../../services/tauri";
 import { formatMangakaNames } from "../../shared/mangaka";
 import MangaPlaceholder from "../../assets/manga-placeholder.svg";
 
 type TrackerForm = Required<Record<keyof Trackers, string>>;
+type CatalogFormInput = z.input<typeof catalogFormSchema>;
+type CatalogFormValues = z.output<typeof catalogFormSchema>;
 const EMPTY_TRACKERS: TrackerForm = { myanimelist: "", anilist: "", animeplanet: "", anidb: "" };
+const FALLBACK_DEMOGRAPHIC_OPTIONS = ["Shounen", "Shoujo", "Seinen", "Josei", "Yaoi", "Yuri", "Hentai"];
 
 function trackerForm(values?: Trackers | null): TrackerForm {
   return Object.fromEntries(
@@ -35,7 +41,7 @@ function trackerForm(values?: Trackers | null): TrackerForm {
   ) as TrackerForm;
 }
 
-export default function Catalog({ initialGroupID, initialMangaID, initialRequestChange, onBackToCatalog }: { initialGroupID?: string; initialMangaID?: string; initialRequestChange?: boolean; onBackToCatalog: () => void }) {
+export default function Catalog({ initialGroupID, initialMangaID, initialRequestChange, onBackToCatalog, onNavigateGroup }: { initialGroupID?: string; initialMangaID?: string; initialRequestChange?: boolean; onBackToCatalog: () => void; onNavigateGroup: (groupID: string) => void }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [groupID, setGroupID] = useState(initialGroupID ?? "");
   const [title, setTitle] = useState("");
@@ -51,17 +57,24 @@ export default function Catalog({ initialGroupID, initialMangaID, initialRequest
   const [loadingJikanDetails, setLoadingJikanDetails] = useState(false);
   const [editing, setEditing] = useState<Manga | null>(null);
   const [requestingChange, setRequestingChange] = useState(false);
-  const [form, setForm] = useState({ title: "", description: "", mangaka: "", genders: "", aliases: "", isAdult: false });
   const [demographicOptions, setDemographicOptions] = useState<string[]>([]);
-  const [selectedDemographics, setSelectedDemographics] = useState<string[]>([]);
-  const [trackers, setTrackers] = useState<TrackerForm>(EMPTY_TRACKERS);
   const [cover, setCover] = useState<File | null>(null);
   const coverPreview = useObjectUrl(cover);
   const [message, setMessage] = useState("");
   const [submittedRequestTitle, setSubmittedRequestTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [scanStorageEnabled, setScanStorageEnabled] = useState<boolean | null>(null);
+  const { register, handleSubmit, reset, setValue, getValues, watch, formState: { errors } } = useForm<CatalogFormInput, unknown, CatalogFormValues>({
+    resolver: zodResolver(catalogFormSchema),
+    defaultValues: { title: "", description: "", mangaka: "", genders: "", demographics: [], aliases: "", trackers: EMPTY_TRACKERS, isAdult: false },
+    mode: "onSubmit",
+  });
+  const catalogForm = watch();
   const selectedGroup = groups.find((group) => group.id === groupID);
+
+  useEffect(() => {
+    if (selectedGroup?.translationLanguage) setTranslationLanguage(selectedGroup.translationLanguage);
+  }, [selectedGroup?.translationLanguage]);
 
   async function reloadGroups() {
     const user = await getMe();
@@ -154,11 +167,9 @@ export default function Catalog({ initialGroupID, initialMangaID, initialRequest
   function beginEdit(manga: Manga) {
     setEditing(manga);
     setTitle(manga.title);
-    setForm({ title: manga.title, description: manga.description, mangaka: manga.mangaka, genders: manga.genders.join(", "), aliases: manga.aliases.join(", "), isAdult: manga.isAdult });
+    reset({ title: manga.title, description: manga.description, mangaka: manga.mangaka, genders: manga.genders.join(", "), aliases: manga.aliases.join(", "), demographics: manga.demographics ?? [], trackers: trackerForm(manga.trackers), isAdult: manga.isAdult });
     setRequestingChange(false);
     setDemographicOptions(manga.demographics ?? []);
-    setSelectedDemographics(manga.demographics ?? []);
-    setTrackers(trackerForm(manga.trackers));
     setSelectedMalId(manga.externalMetadata?.malId ?? null);
     setManualMode(false);
     setLocalBypassed(!manga.externalMetadata?.malId);
@@ -181,10 +192,8 @@ export default function Catalog({ initialGroupID, initialMangaID, initialRequest
       setSelectedMalId(selected.malId);
       setManualMode(false);
       setTitle(candidate.title);
-      setForm({ title: selected.title, description: selected.synopsis?.slice(0, 600) ?? "", mangaka: selected.authors.join("; "), genders: selected.genres.join(", "), aliases: selected.aliases.join(", "), isAdult: false });
-      setDemographicOptions(selected.demographics ?? []);
-      setSelectedDemographics([]);
-      setTrackers((current) => ({ ...current, myanimelist: selected.malUrl ?? `https://myanimelist.net/manga/${selected.malId}` }));
+      reset({ ...getValues(), title: selected.title, description: selected.synopsis?.slice(0, 600) ?? "", mangaka: selected.authors.join("; "), genders: selected.genres.join(", "), aliases: selected.aliases.join(", "), demographics: selected.demographics ?? [], trackers: { ...getValues().trackers, myanimelist: selected.malUrl ?? `https://myanimelist.net/manga/${selected.malId}` }, isAdult: false });
+      setDemographicOptions(selected.demographics?.length ? selected.demographics : FALLBACK_DEMOGRAPHIC_OPTIONS);
       setJikanResults([selected]);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível carregar os detalhes da obra.");
@@ -197,23 +206,20 @@ export default function Catalog({ initialGroupID, initialMangaID, initialRequest
   function startManualRegistration() {
     setManualMode(true);
     setSelectedMalId(null);
-    setForm({ title, description: "", mangaka: "", genders: "", aliases: "", isAdult: false });
-    setDemographicOptions([]);
-    setSelectedDemographics([]);
-    setTrackers(EMPTY_TRACKERS);
+    reset({ title, description: "", mangaka: "", genders: "", aliases: "", demographics: [], trackers: EMPTY_TRACKERS, isAdult: false });
+    setDemographicOptions(FALLBACK_DEMOGRAPHIC_OPTIONS);
     setCover(null);
   }
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  async function submit(values: CatalogFormValues) {
     if (!groupID) return setMessage("Crie ou selecione um grupo.");
     if (isProposalMode && !editing) return setMessage("Selecione o manga que deseja propor alterações.");
     const validation = catalogMangaSchema.safeParse({
-      title: form.title, description: form.description, mangaka: form.mangaka,
-      genders: form.genders.split(",").map((value) => value.trim()).filter(Boolean),
-      demographics: selectedDemographics,
-      aliases: form.aliases.split(",").map((value) => value.trim()).filter(Boolean),
-      trackers, isAdult: form.isAdult,
+      title: values.title, description: values.description, mangaka: values.mangaka,
+      genders: values.genders.split(",").map((value) => value.trim()).filter(Boolean),
+      demographics: values.demographics,
+      aliases: values.aliases.split(",").map((value) => value.trim()).filter(Boolean),
+      trackers: values.trackers, isAdult: values.isAdult,
       ...(!editing && selectedMalId ? { malId: selectedMalId } : {}),
       ...(!editing ? { translationLanguage } : {}),
     });
@@ -235,6 +241,10 @@ export default function Catalog({ initialGroupID, initialMangaID, initialRequest
       } else {
         const manga = await createManga(groupID, data);
         await reloadGroups();
+        if (selectedMalId) {
+          onNavigateGroup(groupID);
+          return;
+        }
         setMessage(`“${manga.title}” cadastrado e relacionado ao grupo.`);
       }
       setEditing(null);
@@ -270,41 +280,41 @@ export default function Catalog({ initialGroupID, initialMangaID, initialRequest
     {isProposalMode && <div className={styles.proposalGuidance} role="note"><FiInfo aria-hidden="true" /><p>Revise os dados e envie a solicitação. Nada será alterado até a aprovação da administração.</p></div>}
     {!initialGroupID && <fieldset className={styles.groupPicker}><legend>1. Escolha o grupo que receberá a obra</legend><div className={styles.groupCards}>{groups.map((group) => <button type="button" key={group.id} className={`${styles.groupCard} ${groupID === group.id ? styles.groupCardSelected : ""}`} aria-pressed={groupID === group.id} onClick={() => { setGroupID(group.id); setTitle(""); setResults([]); setJikanResults([]); setExternalState("idle"); setManualMode(false); setSelectedMalId(null); setEditing(null); setRequestingChange(false); setMessage(""); }}><strong>{group.name}</strong><span>{group.countryFlag} {group.country} · {group.mangas?.length ?? group.stats?.mangas ?? 0} {(group.mangas?.length ?? group.stats?.mangas ?? 0) === 1 ? "manga" : "mangas"}</span><small>{groupID === group.id ? "Grupo selecionado" : "Selecionar grupo"}</small></button>)}</div></fieldset>}
     {selectedGroup && showCatalogBrowser && scanStorageEnabled === false && <p className={styles.notice} role="status">Ative o armazenamento das scans para criar mangas ou adicioná-los a este grupo.</p>}
-    {selectedGroup && showCatalogBrowser && <fieldset className={styles.groupPicker}><legend>{initialGroupID ? `Adicionar Obra a ${selectedGroup.name}` : "2. Pesquisar Obra"}</legend><label>Pesquisar Obra<input value={title} onChange={(event) => { setTitle(event.target.value); setSearching(false); setEditing(null); setRequestingChange(false); setSelectedMalId(null); setManualMode(false); setLocalBypassed(false); setExternalState("idle"); setResults([]); setJikanResults([]); setTrackers(EMPTY_TRACKERS); setMessage(""); }} placeholder="Comece a digitar…" /></label></fieldset>}
+    {selectedGroup && showCatalogBrowser && <fieldset className={styles.groupPicker}><legend>{initialGroupID ? `Adicionar Obra a ${selectedGroup.name}` : "2. Pesquisar Obra"}</legend><label>Pesquisar Obra<input value={title} onChange={(event) => { setTitle(event.target.value); setSearching(false); setEditing(null); setRequestingChange(false); setSelectedMalId(null); setManualMode(false); setLocalBypassed(false); setExternalState("idle"); setResults([]); setJikanResults([]); reset({ ...getValues(), trackers: EMPTY_TRACKERS }); setMessage(""); }} placeholder="Comece a digitar…" /></label></fieldset>}
     {showCatalogBrowser && hasCatalogActivity && <fieldset className={styles.panel}>{visibleResults.length > 0 && !localBypassed && <legend>Kraken Catálogo</legend>}
       {selectedGroup ? <>
-      {(searching || externalState === "loading" || loadingJikanDetails) ? <div className={styles.loadingStatus} role="status" aria-live="polite"><span className={styles.loadingSpinner} aria-hidden="true"/><span><strong>{loadingJikanDetails ? "Carregando dados da obra" : externalState === "loading" ? "Consultando o MyAnimeList" : "Pesquisando no catálogo"}</strong><small>{loadingJikanDetails ? "Buscando sinopse, gêneros e demografia para revisão." : externalState === "loading" ? "A Jikan está procurando resultados no catálogo do MAL." : "Verificando se a obra já existe no catálogo."}</small></span></div> : visibleResults.length && !localBypassed ? <p className={styles.catalogMessage}>※ Verifique se esse manga já está catalogado no Kraken. Se já estiver, utilize o mesmo registro.</p> : null}
+      {(searching || externalState === "loading" || loadingJikanDetails) ? <div className={styles.loadingStatus} role="status" aria-live="polite"><span className={styles.loadingSpinner} aria-hidden="true"/><span><strong>{loadingJikanDetails ? "Carregando dados da obra" : externalState === "loading" ? "Consultando o My Anime List" : "Pesquisando no catálogo"}</strong><small>{loadingJikanDetails ? "Buscando sinopse, gêneros e demografia para revisão." : externalState === "loading" ? "O Jikan está procurando resultados no catálogo do My Aanime List. Por favor aguarde!" : "Verificando se a obra já existe no catálogo."}</small></span></div> : visibleResults.length && !localBypassed ? <p className={styles.catalogMessage}>※ Verifique se esse manga já está catalogado no Kraken. Se já estiver, utilize o mesmo registro.</p> : null}
       <div className={styles.results}>{visibleResults.map((manga) => { const coverUrl = manga.mangaCoverMedia?.url ?? manga.mangaCover ?? MangaPlaceholder; return <div className={`${styles.result} ${styles.localResult} ${styles.catalogResult}`} key={manga.id}><img className={styles.externalCover} src={coverUrl} alt={`Capa de ${manga.title}`} /><span><strong>{manga.title}</strong><small>{formatMangakaNames(manga.mangaka)}{manga.isAdult ? " · +18" : ""}</small></span><div className={styles.actions}><button className={`${styles.button} ${styles.secondary} ${styles.useExisting}`} type="button" disabled={busy || scanStorageEnabled !== true} onClick={() => void handleUseExisting(manga.id)}>Usar registro existente</button></div></div>; })}</div>
       {externalState === "error" && <div className={styles.notice}><span>A consulta ao MyAnimeList falhou; isso não confirma que a obra não exista.</span><button className={`${styles.button} ${styles.secondary}`} type="button" onClick={() => setSearchNonce((value) => value + 1)}>Tentar novamente</button></div>}
       {externalState === "empty" && !manualMode && <div className={styles.notice}><span>Nenhuma obra foi encontrada localmente nem no MyAnimeList.</span><button className={styles.button} type="button" onClick={startManualRegistration}>Cadastrar manualmente</button></div>}
       </> : <p className={styles.muted}>{groups.length ? "Selecione um grupo acima. A busca e o cadastro serão exibidos depois da seleção." : "Você ainda não possui grupos cadastrados. Crie um grupo antes de adicionar mangas."}</p>}
     </fieldset>}
     {selectedGroup && showCatalogBrowser && visibleResults.length > 0 && !localBypassed && <div className={styles.catalogActions}><button className={`${styles.button} ${styles.secondary}`} type="button" onClick={() => setLocalBypassed(true)}>Nenhum desses corresponde? Busque no My Anime List</button></div>}
-    {selectedGroup && showCatalogBrowser && jikanResults.length > 0 && <fieldset className={`${styles.panel} ${styles.jikanResults}`}><legend>MyAnimeList (Jikan)</legend><div className={styles.results}>{jikanResults.map((candidate) => <div className={`${styles.result} ${styles.jikanResult} ${styles.catalogResult}`} key={candidate.malId}>{candidate.imageUrl && <img className={styles.externalCover} src={candidate.imageUrl} alt="" />}<span><strong>{candidate.title}</strong><small>{[candidate.titleEnglish !== candidate.title ? candidate.titleEnglish : null, candidate.titleJapanese, candidate.authors.join(", "), candidate.type, candidate.year, candidate.rawStatus].filter(Boolean).join(" · ")}</small></span><button className={`${styles.button} ${styles.secondary}`} type="button" disabled={busy} onClick={() => void selectJikan(candidate)}>{selectedMalId === candidate.malId ? "Selecionado" : busy ? "Carregando…" : "Selecionar"}</button></div>)}</div></fieldset>}
+      {selectedGroup && showCatalogBrowser && jikanResults.length > 0 && <fieldset className={`${styles.panel} ${styles.jikanResults}`}><legend>My Anime List (Jikan)</legend><div className={styles.results}>{jikanResults.map((candidate) => <div className={`${styles.result} ${styles.jikanResult} ${styles.catalogResult}`} key={candidate.malId}>{candidate.imageUrl && <img className={styles.externalCover} src={candidate.imageUrl} alt="" />}<span><strong>{candidate.title}</strong><small>{[candidate.titleEnglish !== candidate.title ? candidate.titleEnglish : null, candidate.titleJapanese, candidate.authors.join(", "), candidate.type, candidate.year, candidate.rawStatus].filter(Boolean).join(" · ")}</small></span><button className={`${styles.button} ${styles.secondary}`} type="button" disabled={busy} onClick={() => void selectJikan(candidate)}>{selectedMalId === candidate.malId ? "Selecionado" : busy ? "Carregando…" : "Selecionar"}</button></div>)}</div></fieldset>}
     {selectedGroup && showCatalogBrowser && jikanResults.length > 0 && externalState === "results" && !selectedMalId && !manualMode && <button className={`${styles.button} ${styles.secondary} ${styles.manualAction}`} type="button" onClick={startManualRegistration}>Nenhum resultado correspondente? Cadastre manualmente</button>}
-    {(editing || manualMode || selectedMalId) && <fieldset className={`${styles.panel} ${styles.stepPanel}`}><legend>{requestingChange ? `Solicitar alteração · ${editing?.title}` : editing ? `Editar ${editing.title}` : "Novo registro global"}</legend><form className={styles.stepForm} autoComplete="off" onSubmit={submit}>
+    {(editing || manualMode || selectedMalId) && <fieldset className={`${styles.panel} ${styles.stepPanel}`}><legend>{requestingChange ? `Solicitar alteração · ${editing?.title}` : editing ? `Editar ${editing.title}` : "Novo registro global"}</legend><form className={styles.stepForm} autoComplete="off" noValidate onSubmit={handleSubmit(submit, (formErrors) => setMessage((Object.values(formErrors)[0]?.message as string | undefined) ?? "Confira os dados da obra."))}>
       {selectedCandidate && !editing && <p className={styles.muted}>Revise os dados importados. A sinopse é editável e não será substituída nas sincronizações futuras.</p>}
       {manualMode && <p className={styles.muted}>Este cadastro ficará sem MAL ID e poderá ser associado posteriormente.</p>}
       {hideAdminOnlyDetails
-        ? <div className={styles.lockedTitleGroup}><span className={styles.lockedTitleLabel}>Título</span><div className={styles.lockedTitle} role="note"><strong>{form.title}</strong><small>Alterações de título só podem ser feitas pela administração.</small></div></div>
-        : <label>Título<input required maxLength={180} value={form.title} readOnly={Boolean(selectedMalId && !editing)} className={selectedMalId && !editing ? styles.lockedInput : undefined} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>}
-      {!editing && <label>Idioma da tradução<input required maxLength={80} value={translationLanguage} onChange={(event) => setTranslationLanguage(event.target.value)} /></label>}
-      <label>Descrição<textarea required minLength={120} maxLength={600} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-      <label>Mangaka (Autor)<input required maxLength={180} value={form.mangaka} readOnly={Boolean(selectedMalId && !editing)} className={selectedMalId && !editing ? styles.lockedInput : undefined} onChange={(event) => setForm({ ...form, mangaka: event.target.value })} /></label>
-      <label>Gêneros (separados por vírgula)<input required value={form.genders} onChange={(event) => setForm({ ...form, genders: event.target.value })} /></label>
-      {!editing && !isProposalMode && (<fieldset className={styles.demographics}><legend>Demografia do MyAnimeList</legend><p>Selecione as classificações que devem aparecer no catálogo. As opções vêm do registro escolhido no MAL.</p>{demographicOptions.length ? <div>{demographicOptions.map((value) => <label key={value}><input type="checkbox" checked={selectedDemographics.includes(value)} onChange={(event) => setSelectedDemographics((current) => event.target.checked ? [...current, value] : current.filter((item) => item !== value))}/><span>{value}</span></label>)}</div> : <small>{selectedMalId ? "O MAL não informou demografias para esta obra." : "Selecione uma obra do MAL para carregar as opções."}</small>}</fieldset>
+        ? <div className={styles.lockedTitleGroup}><span className={styles.lockedTitleLabel}>Título</span><div className={styles.lockedTitle} role="note"><strong>{catalogForm.title}</strong><small>Alterações de título só podem ser feitas pela administração.</small></div></div>
+        : <label>Título<input maxLength={180} readOnly={Boolean(selectedMalId && !editing)} className={selectedMalId && !editing ? styles.lockedInput : undefined} aria-invalid={Boolean(errors.title)} {...register("title")} /></label>}
+      {!editing && <div className={styles.lockedTitleGroup}><span className={styles.lockedTitleLabel}>Idioma da tradução</span><div className={styles.lockedTitle} role="note"><strong>{selectedGroup?.translationLanguage ?? translationLanguage}</strong><small>※ Definido automaticamente pelo país da scan.</small></div></div>}
+      <label>Descrição<textarea maxLength={600} aria-invalid={Boolean(errors.description)} {...register("description")} /></label>
+      <label>Mangaka (Autor)<input maxLength={180} readOnly={Boolean(selectedMalId && !editing)} className={selectedMalId && !editing ? styles.lockedInput : undefined} aria-invalid={Boolean(errors.mangaka)} {...register("mangaka")} /></label>
+      <label>Gêneros (separados por vírgula)<input aria-invalid={Boolean(errors.genders)} {...register("genders")} /><small className={styles.muted}>※ Traduza os gêneros se necessário, separando-os por vírgula.</small></label>
+      {!editing && !isProposalMode && (<fieldset className={styles.demographics} aria-required="true"><legend>Demografia</legend>{demographicOptions.length ? <div>{demographicOptions.map((value) => { const importedDemographic = Boolean(selectedMalId && jikanResults.find((candidate) => candidate.malId === selectedMalId)?.demographics.includes(value)); return <label key={value}><input type="checkbox" checked={catalogForm.demographics?.includes(value) ?? false} disabled={importedDemographic} onChange={(event) => { const current = catalogForm.demographics ?? []; setValue("demographics", event.target.checked ? [...current, value] : current.filter((item) => item !== value), { shouldValidate: true }); }}/><span>{value}</span></label>; })}</div> : <small>Selecione uma obra do MyAnimeList ou cadastre manualmente para escolher uma demografia.</small>}<small>※ Selecione pelo menos uma demografia para cadastrar a obra. Se o My Anime List não informou uma demografia, escolha uma das opções sugeridas.</small><small>※ Se a obra for BL (Boys Love) marque Yaoi; se for GL (Girls Love) marque Yuri; se for uma obra +18 com sexo explícito marque Hentai.</small></fieldset>
       )}
-      <label>Títulos alternativos<input placeholder="Separe os títulos por vírgula" value={form.aliases} onChange={(event) => setForm({ ...form, aliases: event.target.value })} /></label>
+      <label>Títulos alternativos<input placeholder="Separe os títulos por vírgula" {...register("aliases")} /></label>
       <fieldset className={styles.trackerFieldset}><legend>Links externos</legend>
         <div className={styles.trackerIntro}><span aria-hidden="true">↗</span><p><strong>Referências da obra</strong><small>O MyAnimeList vem da obra selecionada. Os outros links podem ser adicionados manualmente e são opcionais.</small></p></div>
         <div className={styles.trackerGrid}>
-          <label className={styles.trackerAutomatic}>MyAnimeList<input type="url" maxLength={500} placeholder="Selecione uma obra do MyAnimeList" value={trackers.myanimelist} readOnly /><span>※ Preenchido automaticamente</span></label>
-          <label>AniList<input type="url" maxLength={500} placeholder="https://anilist.co/manga/..." value={trackers.anilist} onChange={(event) => setTrackers({ ...trackers, anilist: event.target.value })} /><span>※ Opcional</span></label>
-          <label>Anime-Planet<input type="url" maxLength={500} placeholder="https://www.anime-planet.com/manga/..." value={trackers.animeplanet} onChange={(event) => setTrackers({ ...trackers, animeplanet: event.target.value })} /><span>※ Opcional</span></label>
-          <label>AniDB<input type="url" maxLength={500} placeholder="https://anidb.net/manga/..." value={trackers.anidb} onChange={(event) => setTrackers({ ...trackers, anidb: event.target.value })} /><span>※ Opcional</span></label>
+          <label className={styles.trackerAutomatic}>MyAnimeList<input type="url" maxLength={500} placeholder="Selecione uma obra do MyAnimeList" readOnly {...register("trackers.myanimelist")} /><span>※ Preenchido automaticamente</span></label>
+          <label>AniList<input type="url" maxLength={500} placeholder="https://anilist.co/manga/..." {...register("trackers.anilist")} /><span>※ Opcional</span></label>
+          <label>Anime-Planet<input type="url" maxLength={500} placeholder="https://www.anime-planet.com/manga/..." {...register("trackers.animeplanet")} /><span>※ Opcional</span></label>
+          <label>AniDB<input type="url" maxLength={500} placeholder="https://anidb.net/manga/..." {...register("trackers.anidb")} /><span>※ Opcional</span></label>
         </div>
       </fieldset>
-      <label className={styles.adultCheck}><input type="checkbox" checked={form.isAdult} onChange={(event) => setForm({ ...form, isAdult: event.target.checked })}/><span><strong>Esta obra contém conteúdo adulto (+18)</strong><small>Classificação separada dos gêneros.</small></span></label>
+      <label className={styles.adultCheck}><input type="checkbox" {...register("isAdult")}/><span><strong>Esta obra contém conteúdo adulto (+18)</strong><small>Classificação separada dos gêneros.</small></span></label>
       <fieldset className={styles.trackerFieldset}><legend>Capa</legend><div className={styles.coverChoices}>
         {selectedCandidate?.imageUrl && <><div className={styles.coverChoice}><small>Capa do My Anime List</small><div className={styles.malCover}><img src={selectedCandidate.imageUrl} alt="Miniatura da capa do MyAnimeList" /></div></div><VscArrowSwap className={styles.coverSwapIcon} aria-hidden="true" /></>}
         <div className={styles.coverChoice}><small>Nova Capa</small><label className={styles.coverPicker}>

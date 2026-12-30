@@ -61,7 +61,7 @@ export default function Profile() {
         <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
         {imagePreview || user.profilePicture ? <img src={imagePreview || user.profilePicture || ""} alt="Foto de perfil" /> : <span>{user.name.slice(0, 1).toUpperCase()}</span>}
         <small>Trocar foto</small>
-      </label><div className={styles.identity}><h1>{user.name}</h1><p>@{user.username}</p><span className={styles.badge}>{user.accountType}</span></div><p className={styles.avatarHint}>JPG, PNG ou WebP. A foto será enviada ao salvar.</p></header>
+      </label><div className={styles.identity}><h1>{user.name}</h1><p>@{user.username}</p></div><p className={styles.avatarHint}>JPG, PNG ou WebP. A foto será enviada ao salvar.</p></header>
       <form className={styles.form} autoComplete="off" noValidate onSubmit={handleSubmit(save)}>
       <div className={styles.basicFields}><label>Nome<input autoComplete="off" aria-invalid={Boolean(errors.name)} {...register("name")} /></label>
       {errors.name && <p className={styles.message} role="alert">{errors.name.message}</p>}

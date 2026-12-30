@@ -239,7 +239,7 @@ export default function BatchImport({ mangaID, groupID }: BatchImportProps) {
                 <strong>{pageProgress[item.id].total ? Math.floor(pageProgress[item.id].completed / pageProgress[item.id].total * 100) : 0}%</strong>
               </div>
               <div className={styles.uploadProgressTrack} role="progressbar" aria-label={`Progresso de ${item.folderName}`} aria-valuemin={0} aria-valuemax={pageProgress[item.id].total} aria-valuenow={pageProgress[item.id].completed}>
-                <span className={styles.uploadProgressFill} style={{ width: `${pageProgress[item.id].total ? pageProgress[item.id].completed / pageProgress[item.id].total * 100 : 0}%` }} />
+                <span className={styles.uploadProgressFill} style={{ width: `${pageProgress[item.id].total ? Math.min(100, pageProgress[item.id].completed / pageProgress[item.id].total * 100) : 0}%` }} />
               </div>
             </div>}
             <footer><span>{item.pageNames.length} página(s): {item.pageNames[0]} → {item.pageNames.at(-1)}</span>{item.uploadedCids?.length ? <span><LuRotateCcw /> CIDs preservados para retomada</span> : null}</footer>

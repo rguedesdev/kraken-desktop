@@ -66,7 +66,34 @@ select:focus-visible {
 input[aria-invalid="true"]:focus-visible,
 textarea[aria-invalid="true"]:focus-visible,
 select[aria-invalid="true"]:focus-visible {
-  border-color: #f87171 !important;
+  border-color: #60a5fa !important;
   outline: none !important;
-  box-shadow: 0 0 0 3px #f8717124 !important;
+  box-shadow: 0 0 0 3px #60a5fa24 !important;
+}
+
+/* Mensagens de validação inline: mesmo padrão azul usado na segurança do frontend. */
+.helpText[role="alert"]::before,
+.fieldError::before,
+.itemError::before,
+.teamError::before,
+.teamAddForm small[role="alert"]::before,
+.message[role="alert"]::before,
+.setupPanel em:not(.errorPlaceholder)::before,
+.disable em:not(.errorPlaceholder)::before,
+.passwordForm em:not(.errorPlaceholder)::before,
+.loginInput + .helpText::before {
+  content: "※ ";
+}
+
+.helpText[role="alert"],
+.fieldError,
+.itemError,
+.teamError,
+.teamAddForm small[role="alert"],
+.message[role="alert"],
+.setupPanel em:not(.errorPlaceholder),
+.disable em:not(.errorPlaceholder),
+.passwordForm em:not(.errorPlaceholder) {
+  color: #93c5fd !important;
+  font-weight: 400 !important;
 }

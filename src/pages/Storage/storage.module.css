@@ -31,4 +31,21 @@
 .storageStatusActive{background:#3b82f614;color:#bfdbfe}
 @media(max-width:700px){.switch{padding:0}.storageRow{gap:8px}.collaborationCopy{flex:1}.collaborationCopy h2{font-size:14px;line-height:18px}.storageControls{gap:8px}}
 .panel,.readerPanel{box-shadow:0 10px 28px #0002}
+.pathsPanel{max-width:1020px;border:1px solid #ffffff14;border-radius:14px;background:#343746;box-shadow:0 10px 28px #0002}
+.pathsPanel summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;color:#f1f2f7;cursor:pointer;font-weight:700;list-style:none}
+.pathsPanel summary::-webkit-details-marker{display:none}
+.pathsPanel summary svg{flex:0 0 auto;color:#bfdbfe;font-size:1.25rem;transition:transform .18s ease}
+.pathsPanel[open] summary svg{transform:rotate(180deg)}
+.pathsContent{display:grid;grid-template-rows:0fr;gap:14px;max-height:0;overflow:hidden;padding:0 20px;color:#b8bfce;font-size:.84rem;line-height:1.5;opacity:0;transition:max-height .28s ease,opacity .2s ease,padding .28s ease}
+.pathsPanel[open] .pathsContent{max-height:420px;padding:0 20px 20px;opacity:1}
+.pathsContent>p{margin:0}
+.pathRow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 14px;border:1px solid #ffffff12;border-radius:10px;background:#292c38}
+.pathRow>div{display:grid;gap:5px;min-width:0}
+.pathRow strong{color:#f1f2f7;font-size:.82rem}
+.pathRow code{overflow-wrap:anywhere;color:#bfdbfe;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.76rem}
+.pathRow button{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:8px 11px;border:1px solid #ffffff24;border-radius:8px;color:#f1f2f7;background:#343746;cursor:pointer;font:inherit;font-size:.76rem;font-weight:600}
+.pathRow button:hover:not(:disabled){background:#3b82f6}
+.pathRow button:disabled{opacity:.5;cursor:wait}
+.pathsNote{color:#9ba4b6!important;font-size:.76rem}
+@media(max-width:700px){.pathRow{align-items:stretch;flex-direction:column}.pathRow button{justify-content:center}}
 .header{max-width:1020px;padding:18px 20px;border:1px solid #ffffff12;border-radius:14px;background:linear-gradient(135deg,#343b4d,#303342 70%);box-shadow:0 10px 28px #0002}.header h1{margin:0 0 6px;color:#f7f8fb;font-size:1.7rem;line-height:1.15}.header p{margin:0;color:#b8bfce;font-size:.9rem;line-height:1.5}.header .icon{width:44px;height:44px;flex:0 0 44px;border:1px solid #60a5fa33;background:#3b82f61a;color:#93c5fd}

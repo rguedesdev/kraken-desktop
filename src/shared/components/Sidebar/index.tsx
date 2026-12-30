@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FaBars, FaTimes } from "react-icons/fa";
 import { FiLogOut } from "react-icons/fi";
 import { FaShieldHalved } from "react-icons/fa6";
+import { RiShieldKeyholeLine } from "react-icons/ri";
 import { MdPersonOutline, MdStorage } from "react-icons/md";
 import styles from "./sidebar.module.css";
 
@@ -23,6 +24,7 @@ type Page =
   | { name: "catalog"; groupId?: string }
   | { name: "manageGroup"; groupId?: string }
   | { name: "profile" }
+  | { name: "security" }
   | { name: "storage" }
   | { name: "admin" };
 
@@ -134,6 +136,17 @@ export function Sidebar({ setPage, onLogout, onAdmin }: SidebarProps) {
                   <MdPersonOutline size={24} />
                 </span>
                 {isOpen && <span className={styles.text}>Perfil</span>}
+              </button>
+            </li>
+
+            <li className={styles.sidebarItem}>
+              <button
+                className={styles.sidebarLink}
+                type="button"
+                onClick={() => setPage({ name: "security" })}
+              >
+                <span className={styles.icon}><RiShieldKeyholeLine size={19} /></span>
+                {isOpen && <span className={styles.text}>Segurança</span>}
               </button>
             </li>
 

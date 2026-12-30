@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FiRefreshCw } from "react-icons/fi";
+import { FiBarChart2, FiRefreshCw, FiShield } from "react-icons/fi";
+import { FiAlertTriangle } from "react-icons/fi";
 import { FaShieldHalved } from "react-icons/fa6";
 import { RiCopperCoinLine } from "react-icons/ri";
 import { ImMakeGroup } from "react-icons/im";
@@ -10,15 +11,18 @@ import MangaPlaceholder from "../../assets/manga-placeholder.svg";
 
 import { useToast } from "../../context/ToastContext";
 import {
-  getAdminDashboard, getAdminGroups, getAdminMangas, getAdminGroupClaims,
+  getAdminDashboard, getAdminGroups, getAdminMangas, getAdminGroupClaims, getAdminDeletionRequests, reviewAdminDeletionRequest,
   reviewAdminGroupClaim, reviewAdminMangaChangeRequest, getAdminMangaChangeRequests, setAdminGroupSuspended, updateAdminGroup, updateAdminManga,
-  getMe, getMedia, type AdminDashboard, type AdminGroup, type AdminGroupClaim, type AdminManga, type MangaChangeRequest,
+  deleteAdminManga, deleteAdminGroup,
+  getMe, getMedia, getMangaDeletionData, getChapterDeletionData, getAdminAnalytics, type AdminAnalytics, type AdminAnalyticsPeriod, type AdminDashboard, type AdminGroup, type AdminGroupClaim, type AdminManga, type MangaChangeRequest, type AdminDeletionRequest,
+  getAdminFinanceSummary, getAdminFinanceTransactions, type AdminFinanceSummary, type AdminFinanceTransaction,
 } from "../../services/graphql";
 import styles from "./admin.module.css";
 import { LoadingScreen } from "../../shared/components/LoadingScreen";
 import modalStyles from "../../shared/components/modal.module.css";
+import { removeChapterPagesFromIpfs } from "../../services/tauri";
 
-type Section = "overview" | "groups" | "mangas" | "claims" | "mangaRequests";
+type Section = "overview" | "analytics" | "finance" | "groups" | "mangas" | "claims" | "mangaRequests" | "deletions";
 
 function RequestCoverPreview({ mediaID, url }: { mediaID?: string | null; url?: string | null }) {
   const [mediaURL, setMediaURL] = useState<string | null>(null);
@@ -57,16 +61,27 @@ export default function Admin() {
   const [accountState, setAccountState] = useState<"loading" | "admin" | "denied">("loading");
   const [section, setSection] = useState<Section>("overview");
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
+  const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<AdminAnalyticsPeriod>("LAST_7_DAYS");
+  const [analyticsPeriodOpen, setAnalyticsPeriodOpen] = useState(false);
+  const analyticsPeriodRef = useRef<HTMLDivElement>(null);
   const [groups, setGroups] = useState<AdminGroup[]>([]);
   const [mangas, setMangas] = useState<AdminManga[]>([]);
   const [claims, setClaims] = useState<AdminGroupClaim[]>([]);
   const [mangaRequests, setMangaRequests] = useState<MangaChangeRequest[]>([]);
+  const [deletionRequests, setDeletionRequests] = useState<AdminDeletionRequest[]>([]);
+  const [financeSummary, setFinanceSummary] = useState<AdminFinanceSummary | null>(null);
+  const [financeTransactions, setFinanceTransactions] = useState<AdminFinanceTransaction[]>([]);
+  const [financeTransactionID, setFinanceTransactionID] = useState("");
   const [editGroup, setEditGroup] = useState<AdminGroup | null>(null);
   const [editManga, setEditManga] = useState<AdminManga | null>(null);
   const [query, setQuery] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyID, setBusyID] = useState("");
   const [loading, setLoading] = useState(false);
+  const [mangaToDelete, setMangaToDelete] = useState<AdminManga | null>(null);
+  const [groupToDelete, setGroupToDelete] = useState<AdminGroup | null>(null);
+  const [deletionToApprove, setDeletionToApprove] = useState<AdminDeletionRequest | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -76,22 +91,37 @@ export default function Admin() {
         setAccountState("denied");
         return;
       }
-      const [overview, allGroups, allMangas, pendingClaims, pendingMangaRequests] = await Promise.all([
-        getAdminDashboard(), getAdminGroups(), getAdminMangas(), getAdminGroupClaims(), getAdminMangaChangeRequests(),
+      const [overview, allAnalytics, allGroups, allMangas, pendingClaims, pendingMangaRequests, pendingDeletions, summary, transactions] = await Promise.all([
+        getAdminDashboard(), getAdminAnalytics(analyticsPeriod), getAdminGroups(), getAdminMangas(), getAdminGroupClaims(), getAdminMangaChangeRequests(), getAdminDeletionRequests(), getAdminFinanceSummary(), getAdminFinanceTransactions(),
       ]);
       setAccountState("admin");
       setDashboard(overview);
+      setAnalytics(allAnalytics);
       setGroups(allGroups);
       setMangas(allMangas);
       setClaims(pendingClaims);
       setMangaRequests(pendingMangaRequests);
+      setDeletionRequests(pendingDeletions);
+      setFinanceSummary(summary);
+      setFinanceTransactions(transactions);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Não foi possível carregar o painel administrativo.";
       showToast(message, "error");
     } finally { setLoading(false); }
-  }, [showToast]);
+  }, [showToast, analyticsPeriod]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const close = (event: MouseEvent) => {
+      if (!analyticsPeriodRef.current?.contains(event.target as Node)) setAnalyticsPeriodOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  function changeAnalyticsPeriod(period: AdminAnalyticsPeriod) {
+    setAnalyticsPeriod(period);
+  }
 
   const filteredGroups = useMemo(() => groups.filter((group) => `${group.name} ${group.ownerName} ${group.ownerUsername}`.toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR"))), [groups, query]);
   const filteredMangas = useMemo(() => mangas.filter((manga) => `${manga.title} ${manga.mangaka}`.toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR"))), [mangas, query]);
@@ -119,6 +149,19 @@ export default function Admin() {
     finally { setBusyID(""); }
   }
 
+  async function removeGroup(group: AdminGroup) {
+    if (busyID) return;
+    setBusyID(group.id);
+    try {
+      await deleteAdminGroup(group.id);
+      setGroups((current) => current.filter((item) => item.id !== group.id));
+      setGroupToDelete(null);
+      showToast(`Grupo “${group.name}” excluído.`, "success");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Falha ao excluir o grupo.", "error");
+    } finally { setBusyID(""); }
+  }
+
   async function saveManga() {
     if (!editManga || busyID) return;
     setBusyID(editManga.id);
@@ -129,6 +172,37 @@ export default function Admin() {
       setEditManga(null);
       showToast("Metadados do manga atualizados.", "success");
     } catch (error) { showToast(error instanceof Error ? error.message : "Falha ao salvar manga.", "error"); }
+    finally { setBusyID(""); }
+  }
+
+  async function removeManga(manga: AdminManga) {
+    if (busyID) return;
+    setBusyID(manga.id);
+    try {
+      const chapters = await getMangaDeletionData(manga.id);
+      const cids = chapters.flatMap((chapter) => chapter.pages ?? []);
+      let storageCleanupFailed = false;
+      if (cids.length) {
+        try {
+          await removeChapterPagesFromIpfs(cids);
+        } catch (error) {
+          // A stale/malformed pin must not block deleting the catalog record.
+          // The backend still removes the Telegram copies and database data.
+          storageCleanupFailed = true;
+          console.warn("Não foi possível limpar todos os pins IPFS da obra antes da exclusão.", error);
+        }
+      }
+      await deleteAdminManga(manga.id);
+      setMangas((current) => current.filter((item) => item.id !== manga.id));
+      setEditManga(null);
+      setMangaToDelete(null);
+      showToast(
+        storageCleanupFailed
+          ? `Obra “${manga.title}” excluída. Alguns arquivos locais não puderam ser limpos.`
+          : `Obra “${manga.title}” excluída.`,
+        storageCleanupFailed ? "info" : "success",
+      );
+    } catch (error) { showToast(error instanceof Error ? error.message : "Falha ao excluir a obra.", "error"); }
     finally { setBusyID(""); }
   }
 
@@ -153,6 +227,45 @@ export default function Admin() {
       showToast(approve ? `Alterações em “${request.mangaTitle}” aprovadas.` : `Pedido de “${request.mangaTitle}” recusado.`, "success");
     } catch (error) { showToast(error instanceof Error ? error.message : "Falha ao revisar o pedido.", "error"); }
     finally { setBusyID(""); }
+  }
+
+  async function reviewDeletion(request: AdminDeletionRequest, approve: boolean) {
+    if (busyID) return;
+    setBusyID(request.id);
+    try {
+      let cids: string[] = [];
+      if (approve) {
+        const chapters = request.targetType === "MANGA" ? await getMangaDeletionData(request.mangaID) : [await getChapterDeletionData(request.targetID)].filter(Boolean);
+        cids = chapters.flatMap((chapter) => chapter?.pages ?? []);
+      }
+      await reviewAdminDeletionRequest(request.id, approve, notes[request.id]);
+      setDeletionRequests((current) => current.filter((item) => item.id !== request.id));
+      let storageCleanupFailed = false;
+      if (approve && cids.length) {
+        try {
+          await removeChapterPagesFromIpfs(cids);
+        } catch (cleanupError) {
+          storageCleanupFailed = true;
+          console.warn("A exclusão foi aprovada, mas a limpeza local do IPFS não foi concluída.", cleanupError);
+        }
+      }
+      showToast(
+        approve
+          ? storageCleanupFailed
+            ? "Exclusão aprovada. A limpeza do IPFS local ficou pendente neste computador."
+            : "Exclusão aprovada."
+          : "Solicitação de exclusão recusada.",
+        "success",
+      );
+    } catch (error) { showToast(error instanceof Error ? error.message : "Falha ao revisar a solicitação.", "error"); } finally { setBusyID(""); }
+  }
+
+  async function searchFinanceTransactions() {
+    try {
+      setFinanceTransactions(await getAdminFinanceTransactions(financeTransactionID));
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Não foi possível consultar a transação.", "error");
+    }
   }
 
   function formatChangeValue(key: string, value: unknown): string {
@@ -254,9 +367,30 @@ export default function Admin() {
   }
   const popularNames = new Map((dashboard?.popularShopItems ?? []).map((item) => [item.itemId, shopNames[item.itemId] ?? "Item não listado na loja"]));
   const popularTypes = new Map((dashboard?.popularShopItems ?? []).map((item) => [item.itemId, getShopItemType(item.itemId)]));
-  const sections: { id: Section; label: string }[] = [
-    { id: "overview", label: "Visão geral" }, { id: "groups", label: `Grupos (${groups.length})` },
-    { id: "mangas", label: `Mangas (${mangas.length})` }, { id: "mangaRequests", label: `Pedidos de alteração (${mangaRequests.length})` }, { id: "claims", label: `Reivindicações (${claims.length})` },
+  const formatDuration = (seconds: number | undefined) => {
+    const total = Math.max(0, Math.round(seconds ?? 0));
+    if (total < 60) return `${total}s`;
+    const hours = Math.floor(total / 3600);
+    if (hours > 0) {
+      const minutes = Math.floor((total % 3600) / 60);
+      const remainder = total % 60;
+      return [
+        `${hours}h`,
+        minutes ? `${minutes}min` : "",
+        remainder ? `${remainder}s` : "",
+      ].filter(Boolean).join(" ");
+    }
+    return `${Math.floor(total / 60)}min ${String(total % 60).padStart(2, "0")}s`;
+  };
+  const sections = [
+    { id: "overview" as Section, label: "Visão geral", icon: <FaShieldHalved aria-hidden="true" /> },
+    { id: "analytics" as Section, label: "Acessos", icon: <FiBarChart2 aria-hidden="true" /> },
+    { id: "finance" as Section, label: "Auditoria financeira", icon: <RiCopperCoinLine aria-hidden="true" /> },
+    { id: "groups" as Section, label: `Grupos (${groups.length})`, icon: <ImMakeGroup aria-hidden="true" /> },
+    { id: "mangas" as Section, label: `Mangas (${mangas.length})`, icon: <HiOutlineBookOpen aria-hidden="true" /> },
+    { id: "mangaRequests" as Section, label: `Pedidos de alteração (${mangaRequests.length})`, icon: <FiRefreshCw aria-hidden="true" /> },
+    { id: "deletions" as Section, label: `Exclusões (${deletionRequests.length})`, icon: <FiAlertTriangle aria-hidden="true" /> },
+    { id: "claims" as Section, label: `Reivindicações (${claims.length})`, icon: <FiShield aria-hidden="true" /> },
   ];
 
   return <main className={styles.page}>
@@ -266,7 +400,7 @@ export default function Admin() {
         <button className={styles.refresh} type="button" onClick={() => void load()} disabled={loading}><FiRefreshCw aria-hidden="true" /> Atualizar</button>
     </header>
     <nav className={styles.tabs} aria-label="Seções administrativas">
-      {sections.map((item) => <button type="button" key={item.id} className={section === item.id ? styles.activeTab : ""} aria-current={section === item.id ? "page" : undefined} onClick={() => { setSection(item.id); setQuery(""); }}>{item.label}</button>)}
+      {sections.map((item) => <button type="button" key={item.id} className={section === item.id ? styles.activeTab : ""} aria-current={section === item.id ? "page" : undefined} aria-pressed={section === item.id} onClick={() => { setSection(item.id); setQuery(""); }}><span className={styles.tabIcon}>{item.icon}</span><span>{item.label}</span></button>)}
     </nav>
 
     {section === "overview" && <>
@@ -278,13 +412,27 @@ export default function Admin() {
       </section>
     </>}
 
+    {section === "analytics" && <section className={styles.panel}><div className={styles.panelHeading}><div><span className={styles.eyebrow}>AUDIÊNCIA</span><h2>Acessos ao site</h2><p>Visitante único é identificado por um identificador anônimo do navegador.</p></div><div className={styles.analyticsControls}><label id="analytics-period-label">Período</label><div className={styles.analyticsSelectWrap} ref={analyticsPeriodRef}><button className={styles.analyticsSelectButton} type="button" aria-labelledby="analytics-period-label" aria-haspopup="listbox" aria-expanded={analyticsPeriodOpen} onClick={() => setAnalyticsPeriodOpen((open) => !open)}>{({ TODAY: "Hoje", LAST_7_DAYS: "Últimos 7 dias", LAST_30_DAYS: "Últimos 30 dias", CURRENT_MONTH: "Mês atual" } as Record<AdminAnalyticsPeriod, string>)[analyticsPeriod]}<span aria-hidden="true" /></button>{analyticsPeriodOpen && <div className={styles.analyticsOptions} role="listbox" aria-label="Período dos acessos">{([{ value: "TODAY", label: "Hoje" }, { value: "LAST_7_DAYS", label: "Últimos 7 dias" }, { value: "LAST_30_DAYS", label: "Últimos 30 dias" }, { value: "CURRENT_MONTH", label: "Mês atual" }] as const).map((option) => <button className={analyticsPeriod === option.value ? styles.analyticsOptionActive : styles.analyticsOption} key={option.value} type="button" role="option" aria-selected={analyticsPeriod === option.value} onClick={() => { changeAnalyticsPeriod(option.value); setAnalyticsPeriodOpen(false); }}>{option.label}<span aria-hidden="true">{analyticsPeriod === option.value ? "✓" : ""}</span></button>)}</div>}</div><FiBarChart2 /></div></div>
+      <div className={styles.metrics}>
+        {[{ label: "Visitantes únicos", value: analytics?.uniqueVisitors }, { label: "Sessões", value: analytics?.sessions }, { label: "Páginas acessadas", value: analytics?.pageViews }, { label: "Tempo médio no site", value: formatDuration(analytics?.averageSessionSeconds) }, { label: "Tempo médio em capítulos", value: formatDuration(analytics?.averageChapterSeconds) }].map((metric) => <article className={styles.metric} key={metric.label}><span><FiBarChart2 /></span><div><p>{metric.label}</p><strong>{typeof metric.value === "number" ? metric.value.toLocaleString("pt-BR") : metric.value}</strong></div></article>)}
+      </div>
+      <div className={styles.list}>{analytics?.daily.length ? analytics.daily.slice().reverse().map((day) => <article className={styles.row} key={day.date}><div className={styles.rowText}><strong>{new Date(`${day.date}T12:00:00`).toLocaleDateString("pt-BR")}</strong><small>{day.uniqueVisitors.toLocaleString("pt-BR")} visitantes únicos · {day.sessions.toLocaleString("pt-BR")} sessões</small></div><span className={styles.status}>{day.pageViews.toLocaleString("pt-BR")} páginas</span></article>) : <p className={styles.notice}>Ainda não há dados de acesso registrados.</p>}</div>
+    </section>}
+
+    {section === "finance" && <section className={styles.panel}><div className={styles.panelHeading}><div><span className={styles.eyebrow}>AUDITORIA</span><h2>Auditoria financeira</h2><p>Taxas cobradas, custo estimado do provedor e margem da plataforma. O ID abaixo é o identificador público imutável da transação.</p></div><RiCopperCoinLine /></div>
+      <div className={styles.metrics}>{financeSummary?.feeTotals.map((total) => <article className={styles.metric} key={total.currency}><span><RiCopperCoinLine /></span><div><p>Taxas em {total.currency}</p><strong>{total.totalFees.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 8 })}</strong><small>Provedor: {total.providerFees.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 8 })} · Plataforma: {total.platformFees.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 8 })}</small></div></article>)}</div>
+      <form className={styles.search} onSubmit={(event) => { event.preventDefault(); void searchFinanceTransactions(); }}><span>Buscar pelo ID da transação</span><div className={styles.financeSearch}><input value={financeTransactionID} onChange={(event) => setFinanceTransactionID(event.target.value)} placeholder="UUID da transação" /><button type="submit">Buscar</button><button type="button" onClick={() => { setFinanceTransactionID(""); void searchFinanceTransactions(); }}>Todas</button></div></form>
+      <div className={styles.list}>{financeTransactions.length ? financeTransactions.map((transaction) => <article className={styles.row} key={transaction.id}><div className={styles.rowText}><strong>{transaction.id}</strong><small>{transaction.transactionKind === "REAL_PAYMENT" ? "Compra via pagamento externo" : "Troca interna"} · {transaction.asset} · {new Date(transaction.createdAt).toLocaleString("pt-BR")}</small><small>Valor: {transaction.amount} {transaction.asset} · Taxa: {transaction.feeAmount.toLocaleString("pt-BR", { maximumFractionDigits: 8 })} {transaction.feeCurrency} ({transaction.feeRate.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%) · Provedor: {transaction.providerFeeAmount.toLocaleString("pt-BR", { maximumFractionDigits: 8 })} {transaction.providerFeeCurrency}</small></div><span className={styles.status}>{transaction.paymentProvider}</span></article>) : <p className={styles.notice}>Nenhuma transação financeira registrada.</p>}</div>
+      <p className={styles.notice}>Total de transações auditáveis: {financeSummary?.transactionCount.toLocaleString("pt-BR") ?? "0"}. O custo Stripe exibido é uma estimativa até a integração do webhook de pagamento confirmar a tarifa efetivamente cobrada.</p>
+    </section>}
+
     {section === "groups" && <section className={styles.panel}><div className={styles.panelHeading}><div><span className={styles.eyebrow}>GERENCIAMENTO</span><h2>Grupos</h2><p>Suspensão reversível: oculta o grupo e bloqueia novas publicações.</p></div></div>
       <label className={styles.search}>Buscar por grupo ou proprietário<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nome da scan, usuário…" /></label>
       <div className={styles.list}>{filteredGroups.map((group) => <article className={styles.row} key={group.id}>{editGroup?.id === group.id ? <div className={styles.editor}>
         <label>Nome<input value={editGroup.name} maxLength={120} onChange={(event) => setEditGroup({ ...editGroup, name: event.target.value })} /></label>
         <label>Descrição<textarea value={editGroup.description} maxLength={1200} rows={3} onChange={(event) => setEditGroup({ ...editGroup, description: event.target.value })} /></label>
         <div className={styles.actions}><button type="button" onClick={() => setEditGroup(null)}>Cancelar</button><button type="button" disabled={Boolean(busyID)} onClick={() => void saveGroup()}>{busyID === group.id ? "Salvando…" : "Salvar"}</button></div>
-      </div> : <><div className={styles.rowText}><strong>{group.name}</strong><small>{group.country} · {group.ownerName}{group.ownerUsername ? ` (@${group.ownerUsername})` : ""}</small></div><span className={`${styles.status} ${group.suspended ? styles.suspended : ""}`}>{group.suspended ? "Suspenso" : "Ativo"}</span><div className={styles.actions}><button type="button" onClick={() => setEditGroup(group)}>Editar</button><button type="button" disabled={Boolean(busyID)} onClick={() => void toggleGroup(group)}>{busyID === group.id ? "Aguarde…" : group.suspended ? "Reativar" : "Suspender"}</button></div></>}</article>)}{!filteredGroups.length && <p className={styles.notice}>Nenhum grupo encontrado.</p>}</div>
+      </div> : <><div className={styles.rowText}><strong>{group.name}</strong><small>{group.country} · {group.ownerName}{group.ownerUsername ? ` (@${group.ownerUsername})` : ""}</small></div><span className={`${styles.status} ${group.suspended ? styles.suspended : ""}`}>{group.suspended ? "Suspenso" : "Ativo"}</span><div className={styles.actions}><button type="button" onClick={() => setEditGroup(group)}>Editar</button><button type="button" disabled={Boolean(busyID)} onClick={() => void toggleGroup(group)}>{busyID === group.id ? "Aguarde…" : group.suspended ? "Reativar" : "Suspender"}</button><button className={styles.deleteMangaButton} data-variant="danger" type="button" disabled={Boolean(busyID)} onClick={() => setGroupToDelete(group)}>{busyID === group.id ? "Excluindo…" : "Excluir"}</button></div></>}</article>)}{!filteredGroups.length && <p className={styles.notice}>Nenhum grupo encontrado.</p>}</div>
     </section>}
 
     {section === "mangas" && <section className={styles.panel}><div className={styles.panelHeading}><div><span className={styles.eyebrow}>CATÁLOGO GLOBAL</span><h2>Mangas</h2><p>Alterações globais aplicadas a todas as scans.</p></div></div>
@@ -295,15 +443,57 @@ export default function Admin() {
         <label>Sinopse<textarea value={editManga.description} minLength={120} maxLength={600} rows={5} onChange={(event) => setEditManga({ ...editManga, description: event.target.value })} /></label>
         <label className={styles.checkbox}><input type="checkbox" checked={editManga.isAdult} onChange={(event) => { const isAdult = event.currentTarget.checked; setEditManga((current) => current ? { ...current, isAdult } : current); }} /> Marcar conteúdo adulto (+18)</label>
         <div className={styles.actions}><button type="button" onClick={() => setEditManga(null)}>Cancelar</button><button type="button" disabled={Boolean(busyID) || (editManga.description.trim().length < 120 && editManga.description !== mangas.find((item) => item.id === editManga.id)?.description)} onClick={() => void saveManga()}>{busyID === manga.id ? "Salvando…" : "Salvar"}</button></div>
-      </div> : <><div className={styles.rowText}><strong>{manga.title}</strong><small>{manga.mangaka} · {manga.isAdult ? "+18" : "Livre"}</small></div><button type="button" onClick={() => setEditManga(manga)}>Editar</button></>}</article>)}{!filteredMangas.length && <p className={styles.notice}>Nenhum manga encontrado.</p>}</div>
+      </div> : <><div className={styles.rowText}><strong>{manga.title}</strong><small>{manga.mangaka} · {manga.isAdult ? "+18" : "Livre"}</small></div><div className={styles.actions}><button type="button" onClick={() => setEditManga(manga)}>Editar</button><button className={styles.deleteMangaButton} data-variant="danger" type="button" disabled={Boolean(busyID)} onClick={() => setMangaToDelete(manga)}>{busyID === manga.id ? "Excluindo…" : "Excluir"}</button></div></>}</article>)}{!filteredMangas.length && <p className={styles.notice}>Nenhum manga encontrado.</p>}</div>
     </section>}
 
     {section === "mangaRequests" && <section className={styles.panel}><div className={styles.panelHeading}><div><span className={styles.eyebrow}>CATÁLOGO GLOBAL</span><h2>Pedidos de alteração</h2><p>Revise as propostas enviadas pelas scans. A aprovação altera os dados globais do manga.</p></div></div>
       {mangaRequests.length ? <div className={styles.list}>{mangaRequests.map((request) => <article className={styles.claim} key={request.id}><div className={styles.rowText}><strong>{request.mangaTitle}</strong><small>{[`Scan: ${request.groupName}`, `Solicitante: ${request.requesterName}${request.requesterUsername ? ` (@${request.requesterUsername})` : ""}`, formatRequestDate(request.createdAt)].filter(Boolean).join(" · ")}</small></div><div className={styles.proposedChanges}><strong>Alterações propostas</strong>{Object.entries(request.changes).filter(([key, value]) => key !== "trackerFields" && value !== null && value !== undefined && value !== "" && !(key === "removeCover" && value === false)).map(([key, value]) => { const current = mangas.find((manga) => manga.id === request.mangaID); return <div className={styles.changeRow} key={key}><span>{changeLabels[key] ?? key}</span>{key === "mangaCoverID" ? <div className={styles.changeValues}><p><small>Atual</small><RequestCoverPreview mediaID={current?.mangaCoverID} url={current?.mangaCoverMedia?.url ?? current?.mangaCover} /></p><p><small>Proposto</small><RequestCoverPreview mediaID={String(value)} /></p></div> : changeComparison(key, value, request).map((comparison, index) => <div className={styles.changeValues} key={`${key}-${index}`}><p><small>Atual</small>{comparison.before}</p><p><small>Proposto</small>{comparison.after}</p></div>)}</div>; })}</div><label>Nota administrativa<textarea maxLength={1000} rows={2} value={notes[request.id] ?? ""} onChange={(event) => setNotes({ ...notes, [request.id]: event.target.value })} /></label><div className={styles.actions}><button type="button" disabled={Boolean(busyID)} onClick={() => void reviewMangaRequest(request, false)}>{busyID === request.id ? "Salvando…" : "Recusar"}</button><button type="button" disabled={Boolean(busyID)} onClick={() => void reviewMangaRequest(request, true)}>{busyID === request.id ? "Salvando…" : "Aprovar alterações"}</button></div></article>)}</div> : <p className={styles.notice}>Nenhum pedido pendente.</p>}
     </section>}
 
+    {section === "deletions" && <section className={styles.panel}><div className={styles.panelHeading}><div><span className={styles.eyebrow}>MODERAÇÃO</span><h2>Solicitações de exclusão</h2><p>As scans não excluem conteúdo diretamente. Revise a justificativa antes de remover a obra ou capítulo.</p></div></div>
+      {deletionRequests.length ? <div className={styles.list}>{deletionRequests.map((request) => <article className={styles.claim} key={request.id}><div className={styles.rowText}><strong>{request.targetType === "MANGA" ? request.mangaTitle : `Capítulo ${request.chapterNumber ?? ""} · ${request.mangaTitle}`}</strong><small>{`Scan: ${request.groupName} · Solicitante: ${request.requesterName}${request.requesterUsername ? ` (@${request.requesterUsername})` : ""}`}</small></div><p><strong>Justificativa:</strong> {request.justification}</p><label>Nota administrativa<textarea maxLength={1000} rows={2} value={notes[request.id] ?? ""} onChange={(event) => setNotes({ ...notes, [request.id]: event.target.value })} /></label><div className={styles.actions}><button type="button" disabled={Boolean(busyID)} onClick={() => void reviewDeletion(request, false)}>Recusar</button><button type="button" disabled={Boolean(busyID)} onClick={() => setDeletionToApprove(request)}>{busyID === request.id ? "Processando…" : "Aprovar e excluir"}</button></div></article>)}</div> : <p className={styles.notice}>Nenhuma solicitação pendente.</p>}
+    </section>}
+
     {section === "claims" && <section className={styles.panel}><div className={styles.panelHeading}><div><span className={styles.eyebrow}>REIVINDICAÇÕES</span><h2>Solicitações pendentes</h2><p>Revise as provas e decida sobre a propriedade do grupo.</p></div></div>
       {claims.length ? <div className={styles.list}>{claims.map((claim) => <article className={styles.claim} key={claim.id}><div className={styles.rowText}><strong>{claim.groupName}</strong><small>Solicitante: {claim.claimantName} (@{claim.claimantUsername}) · {new Date(claim.createdAt).toLocaleDateString("pt-BR")}</small></div><p><strong>Contato:</strong> {claim.contactEmail}</p><blockquote>{claim.proof}</blockquote><label>Nota administrativa<textarea maxLength={1000} rows={2} value={notes[claim.id] ?? ""} onChange={(event) => setNotes({ ...notes, [claim.id]: event.target.value })} /></label><div className={styles.actions}><button type="button" disabled={Boolean(busyID)} onClick={() => void reviewClaim(claim, false)}>{busyID === claim.id ? "Salvando…" : "Recusar"}</button><button type="button" disabled={Boolean(busyID)} onClick={() => void reviewClaim(claim, true)}>{busyID === claim.id ? "Salvando…" : "Aprovar e transferir"}</button></div></article>)}</div> : <p className={styles.notice}>Nenhuma reivindicação pendente.</p>}
     </section>}
+    {mangaToDelete && <div className={modalStyles.backdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMangaToDelete(null); }}>
+      <section className={modalStyles.modal} role="dialog" aria-modal="true" aria-labelledby="delete-manga-title" aria-describedby="delete-manga-description">
+        <span className={modalStyles.icon} aria-hidden="true"><FiAlertTriangle /></span>
+        <h2 id="delete-manga-title">Excluir obra?</h2>
+        <p id="delete-manga-description">A obra “{mangaToDelete.title}” e todos os seus capítulos serão excluídos permanentemente. Essa ação não pode ser desfeita.</p>
+        <div className={modalStyles.actions}>
+          <button className={modalStyles.secondaryButton} type="button" onClick={() => setMangaToDelete(null)}>Cancelar</button>
+          <button className={modalStyles.deleteConfirmButton} data-variant="danger" type="button" disabled={Boolean(busyID)} onClick={() => void removeManga(mangaToDelete)}>{busyID === mangaToDelete.id ? "Excluindo…" : "Excluir obra"}</button>
+        </div>
+      </section>
+    </div>}
+    {groupToDelete && <div className={modalStyles.backdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setGroupToDelete(null); }}>
+      <section className={modalStyles.modal} role="alertdialog" aria-modal="true" aria-labelledby="delete-group-title" aria-describedby="delete-group-description">
+        <span className={modalStyles.icon} aria-hidden="true"><FiAlertTriangle /></span>
+        <h2 id="delete-group-title">Excluir grupo?</h2>
+        <p id="delete-group-description">O grupo “{groupToDelete.name}”, seus capítulos, comentários e vínculos serão excluídos permanentemente. Essa ação não pode ser desfeita.</p>
+        <div className={modalStyles.actions}>
+          <button className={modalStyles.secondaryButton} type="button" onClick={() => setGroupToDelete(null)}>Cancelar</button>
+          <button className={modalStyles.deleteConfirmButton} data-variant="danger" type="button" disabled={Boolean(busyID)} onClick={() => void removeGroup(groupToDelete)}>{busyID === groupToDelete.id ? "Excluindo…" : "Excluir grupo"}</button>
+        </div>
+      </section>
+    </div>}
+    {deletionToApprove && <div className={modalStyles.backdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeletionToApprove(null); }}>
+      <section className={modalStyles.modal} role="alertdialog" aria-modal="true" aria-labelledby="approve-deletion-title" aria-describedby="approve-deletion-description">
+        <span className={modalStyles.icon} aria-hidden="true"><FiAlertTriangle /></span>
+        <h2 id="approve-deletion-title">Confirmar exclusão?</h2>
+        <p id="approve-deletion-description">
+          {deletionToApprove.targetType === "MANGA"
+            ? <>A obra <strong>“{deletionToApprove.mangaTitle}”</strong> e todos os seus capítulos serão removidos permanentemente. Ela pode estar sendo utilizada por outras scans.</>
+            : <>O capítulo <strong>{deletionToApprove.chapterNumber ?? ""}</strong> de <strong>“{deletionToApprove.mangaTitle}”</strong> será removido permanentemente.</>}
+        </p>
+        <p>Essa ação não pode ser desfeita. Confirme somente após verificar a justificativa e o impacto para a comunidade.</p>
+        <div className={modalStyles.actions}>
+          <button className={modalStyles.secondaryButton} type="button" onClick={() => setDeletionToApprove(null)}>Cancelar</button>
+          <button className={modalStyles.deleteConfirmButton} data-variant="danger" type="button" disabled={Boolean(busyID)} onClick={() => { const request = deletionToApprove; setDeletionToApprove(null); void reviewDeletion(request, true); }}>Aprovar e excluir</button>
+        </div>
+      </section>
+    </div>}
   </main>;
 }

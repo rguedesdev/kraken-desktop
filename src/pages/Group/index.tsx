@@ -1,7 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import type { z } from "zod";
 import { getGroup, findGroupTeamCandidates, removeGroupTeamMember, setGroupTeamMember, type Group as GroupData, type Manga as MangaData, type GroupTeamCandidate, type GroupTeamMember, type GroupTeamRole } from "../../services/graphql";
 import { useToast } from "../../context/ToastContext";
-import { getIpfsStorageStatus } from "../../services/tauri";
+import { assertScanStorageEnabled } from "../../services/tauri";
 import modalStyles from "../../shared/components/modal.module.css";
 
 // Style Sheet CSS
@@ -20,6 +23,7 @@ import { HiOutlineBookOpen } from "react-icons/hi2";
 import GroupPlaceholder from "../../assets/group-placeholder.svg";
 import MangaPlaceholder from "../../assets/manga-placeholder.svg";
 import { formatMangakaNames } from "../../shared/mangaka";
+import { teamSearchSchema } from "../../shared/validation";
 import { MdStorage } from "react-icons/md";
 import AppSelect from "../../shared/components/AppSelect";
 import { LoadingScreen } from "../../shared/components/LoadingScreen";
@@ -30,9 +34,10 @@ function Group({ groupId, onSelectManga, onEditGroup, onAddManga, onNavigateStor
   const [group, setGroup] = useState<GroupData | null>(null);
   const [loading, setLoading] = useState(true);
   const [teamMembers, setTeamMembers] = useState<GroupTeamMember[]>([]);
-  const [memberSearch, setMemberSearch] = useState("");
   const [teamCandidates, setTeamCandidates] = useState<GroupTeamCandidate[]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<GroupTeamCandidate | null>(null);
+  const { register, handleSubmit, watch, formState: { errors } } = useForm<z.input<typeof teamSearchSchema>, unknown, z.output<typeof teamSearchSchema>>({ resolver: zodResolver(teamSearchSchema), defaultValues: { memberSearch: "" }, mode: "onSubmit" });
+  const memberSearch = watch("memberSearch", "");
   const [newMemberRole, setNewMemberRole] = useState<GroupTeamRole>("TRANSLATOR");
   const [teamBusy, setTeamBusy] = useState(false);
   const [busyMemberID, setBusyMemberID] = useState("");
@@ -66,27 +71,26 @@ function Group({ groupId, onSelectManga, onEditGroup, onAddManga, onNavigateStor
 
   async function handleAddManga() {
     try {
-      const storage = await getIpfsStorageStatus();
-      if (!storage.enabled) {
+      await assertScanStorageEnabled();
+      onAddManga(groupId);
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("Ative o armazenamento")) {
         setShowStorageModal(true);
         return;
       }
-      onAddManga(groupId);
-    } catch (error) {
       showToast(error instanceof Error ? error.message : "Não foi possível verificar o armazenamento local.", "error");
     }
   }
 
-  async function searchTeamMembers(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (memberSearch.trim().length < 2 || teamBusy) return;
+  async function searchTeamMembers(values: z.output<typeof teamSearchSchema>) {
+    if (teamBusy) return;
     setTeamBusy(true);
     setTeamError("");
     setTeamMessage("");
     setTeamCandidates([]);
     setSelectedCandidate(null);
     try {
-      const candidates = await findGroupTeamCandidates(groupId, memberSearch.trim());
+      const candidates = await findGroupTeamCandidates(groupId, values.memberSearch);
       setTeamCandidates(candidates);
       if (!candidates.length) setTeamMessage("Nenhuma conta encontrada para essa busca.");
     } catch (error) {
@@ -179,8 +183,9 @@ function Group({ groupId, onSelectManga, onEditGroup, onAddManga, onNavigateStor
             <div><h2 id="team-title"><MdOutlineGroups aria-hidden="true" /> Equipe da Scan</h2><p>Adicione colaboradores e defina a função de cada pessoa.</p></div>
             <span className={styles.teamCount}>{teamMembers.length} {teamMembers.length === 1 ? "membro" : "membros"}</span>
           </div>
-          <form className={styles.teamAddForm} onSubmit={(event) => void searchTeamMembers(event)}>
-            <label>Username ou email<input type="text" value={memberSearch} onChange={(event) => { setMemberSearch(event.target.value); setTeamCandidates([]); setSelectedCandidate(null); setTeamMessage(""); }} placeholder="Ex.: usuario123 ou pessoa@email.com" autoComplete="off" /></label>
+          <form className={styles.teamAddForm} autoComplete="off" noValidate onSubmit={handleSubmit(searchTeamMembers)}>
+            <label>Username ou email<input type="text" aria-invalid={Boolean(errors.memberSearch)} {...register("memberSearch")} onChange={(event) => { register("memberSearch").onChange(event); setTeamCandidates([]); setSelectedCandidate(null); setTeamMessage(""); }} placeholder="Ex.: usuario123 ou pessoa@email.com" /></label>
+            {errors.memberSearch && <small role="alert">{errors.memberSearch.message}</small>}
             <button type="submit" disabled={teamBusy || memberSearch.trim().length < 2}><FiSearch aria-hidden="true" />{teamBusy ? "Buscando…" : "Buscar Contas"}</button>
           </form>
           {teamError && <p className={styles.teamError} role="alert">{teamError}</p>}

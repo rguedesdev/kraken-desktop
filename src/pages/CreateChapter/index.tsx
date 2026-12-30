@@ -95,7 +95,7 @@ function CreateChapter({ mangaID, groupID, back }: CreateChapterProps) {
     } catch (e) {
       console.error(`Falha ao ${stage}:`, e);
       const reason = e instanceof Error ? e.message : typeof e === "string" ? e : "Falha inesperada.";
-      setOperationError(`Falha ao ${stage}: ${reason}`);
+      setOperationError(reason.startsWith("※ ") ? reason : `Falha ao ${stage}: ${reason}`);
       setOperationMessage("");
     } finally {
       setLoading(false);
@@ -200,11 +200,11 @@ function CreateChapter({ mangaID, groupID, back }: CreateChapterProps) {
               <p id="chapter-upload-description">{operationMessage || "Preparando o envio do capítulo…"}</p>
               <div className={styles.modalUploadProgress}>
                 <div className={styles.uploadProgressTrack} role="progressbar" aria-label="Progresso do envio das páginas" aria-valuemin={0} aria-valuemax={uploadProgress?.total ?? 100} aria-valuenow={uploadProgress ? uploadProgress.completed : undefined} aria-valuetext={operationMessage}>
-                  {uploadProgress && <span className={styles.uploadProgressFill} style={{ width: `${uploadProgress.total ? uploadProgress.completed / uploadProgress.total * 100 : 0}%` }} />}
+                  {uploadProgress && <span className={styles.uploadProgressFill} style={{ width: `${uploadProgress.total ? Math.min(100, uploadProgress.completed / uploadProgress.total * 100) : 0}%` }} />}
                 </div>
                 {uploadProgress && <small className={styles.uploadProgressMeta}>
                   <span>{uploadProgress.completed} de {uploadProgress.total} imagens enviadas</span>
-                  <strong>{uploadProgress.total ? Math.floor(uploadProgress.completed / uploadProgress.total * 100) : 0}%</strong>
+                  <strong>{uploadProgress.total ? Math.min(100, Math.floor(uploadProgress.completed / uploadProgress.total * 100)) : 0}%</strong>
                 </small>}
               </div>
             </section>

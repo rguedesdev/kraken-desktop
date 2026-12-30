@@ -32,15 +32,16 @@ function socialForm(values?: SocialMedias | null): SocialForm {
   };
 }
 
-export default function ManageGroup({ initialGroupID, onNavigateStorage }: { initialGroupID?: string; onNavigateStorage: () => void }) {
+export default function ManageGroup({ initialGroupID, onNavigateStorage, onNavigateScans }: { initialGroupID?: string; onNavigateStorage: () => void; onNavigateScans: () => void }) {
   const { showToast } = useToast();
   const [groups, setGroups] = useState<Group[]>([]);
+  const [isHades, setIsHades] = useState(false);
   const [countries, setCountries] = useState<CountryOption[]>([]);
   const [selectedID, setSelectedID] = useState(initialGroupID ?? "new");
   const { register, handleSubmit, reset, control, formState: { errors, isSubmitting } } = useForm<GroupFormValues, unknown, GroupValues>({
     resolver: zodResolver(groupSchema),
     mode: "onTouched",
-    defaultValues: { name: "", description: "", countryCode: "", socialMedias: EMPTY_SOCIALS },
+    defaultValues: { name: "", description: "", countryCode: "", isThirdParty: true, socialMedias: EMPTY_SOCIALS },
   });
   const [image, setImage] = useState<File | null>(null);
   const [imageError, setImageError] = useState("");
@@ -57,21 +58,28 @@ export default function ManageGroup({ initialGroupID, onNavigateStorage }: { ini
   }
 
   useEffect(() => {
-    Promise.all([getMe(), getCountries()]).then(([user, availableCountries]) => {
+    getCountries().then(setCountries).catch((error: Error) => {
+      console.error("Erro ao carregar os países:", error);
+      showToast("Não foi possível carregar a lista de países. Tente novamente.", "error");
+    });
+    getMe().then((user) => {
       setGroups(user.groups);
-      setCountries(availableCountries);
+      setIsHades(user.accountType === "HADES");
       const initialGroup = user.groups.find((group) => group.id === initialGroupID);
       if (initialGroup) {
         setSelectedID(initialGroup.id);
-        reset({ name: initialGroup.name, description: initialGroup.description, countryCode: initialGroup.countryCode, socialMedias: socialForm(initialGroup.socialMedias) });
+        reset({ name: initialGroup.name, description: initialGroup.description, countryCode: initialGroup.countryCode, isThirdParty: initialGroup.isThirdParty !== false, socialMedias: socialForm(initialGroup.socialMedias) });
       }
-    }).catch((error: Error) => { console.error("Erro ao carregar os grupos:", error); showToast("Não foi possível carregar os grupos. Tente novamente.", "error"); });
+    }).catch((error: Error) => {
+      console.error("Erro ao carregar os grupos:", error);
+      showToast("Não foi possível carregar os grupos. Tente novamente.", "error");
+    });
   }, [initialGroupID]);
 
   function choose(id: string) {
     setSelectedID(id);
     const group = groups.find((item) => item.id === id);
-    reset({ name: group?.name ?? "", description: group?.description ?? "", countryCode: group?.countryCode ?? "", socialMedias: socialForm(group?.socialMedias) });
+    reset({ name: group?.name ?? "", description: group?.description ?? "", countryCode: group?.countryCode ?? "", isThirdParty: group?.isThirdParty !== false, socialMedias: socialForm(group?.socialMedias) });
     setImage(null);
     setImageError("");
   }
@@ -102,11 +110,13 @@ export default function ManageGroup({ initialGroupID, onNavigateStorage }: { ini
     let uploaded: UploadedMedia | null = null;
     try {
       if (image) uploaded = await uploadImage(image, "GROUP_IMAGE");
-      const payload = { ...values, ...(uploaded ? { groupImageID: uploaded.id } : {}) };
+      const { isThirdParty, ...groupValues } = values;
+      const payload = { ...groupValues, ...(!selected ? { isThirdParty } : {}), ...(uploaded ? { groupImageID: uploaded.id } : {}) };
       const group = selected ? await updateGroup(selected.id, payload) : await createGroup(payload);
       await reload(group.id);
       setImage(null);
       showToast(selected ? "Grupo atualizado." : `Grupo “${group.name}” criado.`, "success");
+      if (!selected) onNavigateScans();
     } catch (error) {
       if (uploaded) await discardImage(uploaded.id).catch(() => undefined);
       const detail = error instanceof Error ? error.message : "";
@@ -145,6 +155,7 @@ export default function ManageGroup({ initialGroupID, onNavigateStorage }: { ini
       <textarea required placeholder="Descrição" aria-invalid={Boolean(errors.description)} {...register("description")} />
       {errors.description && <p className={styles.fieldError} role="alert">{errors.description.message}</p>}
       <label>País<Controller control={control} name="countryCode" render={({ field }) => <AppSelect searchable ariaLabel="País" ariaInvalid={Boolean(errors.countryCode)} value={field.value} onChange={field.onChange} placeholder="Selecione um país" options={countries.map((country) => ({ value: country.code, label: `${country.flag} ${country.name}` }))} />} />{errors.countryCode && <small className={styles.fieldError} role="alert">{errors.countryCode.message}</small>}</label>
+      {isHades && !selected && <label className={styles.adultCheck}><input type="checkbox" {...register("isThirdParty")} /><span><strong>Grupo de terceiro</strong><small>Permitir que outros usuários reivindiquem esta scan.</small></span></label>}
       <fieldset style={{display:"grid",gap:14,padding:18,border:"1px solid #ffffff18",borderRadius:10}}><legend style={{padding:"0 7px",fontWeight:700}}>Redes Sociais</legend><p className={styles.muted}>Todos os links são opcionais e devem usar HTTPS.</p>
         <label>Website<input type="url" autoComplete="off" maxLength={500} placeholder="https://seusite.com" aria-invalid={Boolean(errors.socialMedias?.site)} {...register("socialMedias.site")} /></label>
         <label>Discord<input type="url" autoComplete="off" maxLength={500} placeholder="https://discord.gg/..." aria-invalid={Boolean(errors.socialMedias?.discord)} {...register("socialMedias.discord")} /></label>
@@ -155,11 +166,11 @@ export default function ManageGroup({ initialGroupID, onNavigateStorage }: { ini
         <label>TikTok<input type="url" autoComplete="off" maxLength={500} placeholder="https://tiktok.com/@..." aria-invalid={Boolean(errors.socialMedias?.tiktok)} {...register("socialMedias.tiktok")} /></label>
       </fieldset>
       {errors.socialMedias && <p className={styles.fieldError} role="alert">{errors.socialMedias.message ?? errors.socialMedias.discord?.message ?? errors.socialMedias.site?.message ?? errors.socialMedias.x?.message ?? errors.socialMedias.instagram?.message ?? errors.socialMedias.facebook?.message ?? errors.socialMedias.youtube?.message ?? errors.socialMedias.tiktok?.message ?? "Confira os links informados."}</p>}
-      <div className={styles.coverField}><span>Imagem do grupo</span><label className={`${styles.coverPicker} ${styles.squarePicker}`}>
+      <fieldset className={styles.trackerFieldset}><legend>Imagem do grupo</legend><div className={styles.coverField}><label className={`${styles.coverPicker} ${styles.squarePicker}`}>
         <input type="file" accept="image/jpeg,image/png,image/webp" required={!selected} aria-invalid={!selected && Boolean(imageError)} disabled={busy} onChange={(event) => { const file = event.target.files?.[0] ?? null; setImage(file); if (file) setImageError(""); }} />
         {(imagePreview || selected?.groupImage) ? <img src={imagePreview || selected?.groupImage || ""} alt="Prévia da imagem do grupo" /> : <span className={styles.coverPickerEmpty}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m20.5 15-5-5L5 20.5"/></svg><strong>Selecionar imagem</strong><small>JPG, PNG ou WebP</small></span>}
         {(imagePreview || selected?.groupImage) && <span className={styles.coverPickerAction}>Trocar Imagem</span>}
-      </label><small className={styles.muted}>{selected ? "Selecione uma imagem para substituir a atual." : "Obrigatória para criar o grupo; será enviada ao salvar."}</small>{imageError && !selected && <p className={styles.fieldError} role="alert">{imageError}</p>}</div>
+      </label><small className={styles.muted}>{selected ? "※ Selecione uma imagem para substituir a atual." : "Obrigatória para criar o grupo; será enviada ao salvar."}</small>{imageError && !selected && <p className={styles.fieldError} role="alert">{imageError}</p>}</div></fieldset>
       <button type="submit" className={`${styles.button} ${styles.primaryAction}`} disabled={busy || isSubmitting}>{selected ? "Salvar grupo" : "Criar grupo"}</button>
     </form>
     {(busy || isSubmitting) && <div className={modalStyles.backdrop}>

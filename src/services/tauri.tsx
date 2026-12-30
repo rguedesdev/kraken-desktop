@@ -24,20 +24,43 @@ export interface IpfsStorageStatus {
   storageError: string | null;
 }
 
+export interface StoragePaths {
+  groupRepository: string;
+  collaboratorRepository: string;
+}
+
 export function getIpfsStorageStatus() {
   return invoke<IpfsStorageStatus>("get_ipfs_storage_status");
 }
 
+export function getStoragePaths() {
+  return invoke<StoragePaths>("get_storage_paths");
+}
+
 export async function assertScanStorageEnabled() {
-  const status = await getIpfsStorageStatus();
+  let status = await getIpfsStorageStatus();
   if (!status.enabled) {
     throw new Error("Ative o armazenamento das scans antes de criar grupos, adicionar mangas ou publicar capítulos.");
+  }
+
+  // Activating the node starts Kubo asynchronously. The preference is persisted
+  // before the daemon finishes opening its API, so give an in-flight startup a
+  // short grace period instead of rejecting a valid action immediately.
+  if (!status.running) {
+    const deadline = Date.now() + 90_000;
+    while (!status.running && Date.now() < deadline) {
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+      status = await getIpfsStorageStatus();
+      if (!status.enabled) {
+        throw new Error("Ative o armazenamento das scans antes de criar grupos, adicionar mangas ou publicar capítulos.");
+      }
+    }
   }
   if (!status.running) {
     throw new Error("O nó IPFS das scans não está ativo. Reinicie o armazenamento na página de Armazenamento e tente publicar o capítulo novamente.");
   }
   if (status.storageError) {
-    throw new Error(`Não foi possível verificar o armazenamento IPFS: ${status.storageError}`);
+    throw new Error(status.storageError);
   }
   return status;
 }
@@ -82,6 +105,21 @@ export async function uploadFolder(folder: string, onProgress?: (progress: Chapt
   } finally {
     unlisten();
   }
+}
+
+export function removeChapterPagesFromIpfs(cids: string[]) {
+  return invoke<void>("remove_chapter_pages_from_ipfs", { cids });
+}
+
+export interface GroupStorageItem { cid: string; telegramUrl?: string | null }
+export function pinGroupContent(items: GroupStorageItem[]) {
+  return invoke<void>("pin_group_content", { items });
+}
+export function removeGroupContent(cids: string[]) {
+  return invoke<void>("remove_group_content", { cids });
+}
+export function compactGroupStorage() {
+  return invoke<boolean>("compact_group_storage");
 }
 
 export async function inspectMangaFolder(folder: string) {

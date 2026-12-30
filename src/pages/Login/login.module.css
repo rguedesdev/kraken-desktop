@@ -36,6 +36,7 @@
   margin: 10px 0 0;
   color: #fff;
   font-size: clamp(1.25rem, 3.5vw, 1.5rem);
+  font-weight: 400;
   text-align: center;
 }
 
@@ -78,6 +79,10 @@
   font-size: 13px;
   font-weight: 600;
 }
+.helpText { color: #93c5fd !important; font-weight: 400 !important; }
+.helpText::before { content: "※ "; }
+
+.twoFactorMessage { margin: 24px 0 18px; color: #b9bdc9; font-size: .84rem; line-height: 1.5; text-align: center; }
 
 .enterBtn {
   display: flex;

@@ -1,4 +1,8 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { FiMinus } from "react-icons/fi";
+import { LuMaximize } from "react-icons/lu";
 import Login from "./pages/Login";
 import Home from "./pages/Home";
 import Group from "./pages/Group";
@@ -9,8 +13,45 @@ import ManageGroup from "./pages/ManageGroup";
 import Profile from "./pages/Profile";
 import Storage from "./pages/Storage";
 import Admin from "./pages/Admin";
+import Security from "./pages/Security";
 import ReaderPinSync from "./components/ReaderPinSync";
+import StorageTransferSync from "./components/StorageTransferSync";
 import { setReaderNodeOnline, type Manga as MangaData } from "./services/graphql";
+import "./App.css";
+
+function WindowShell({ children }: { children: ReactNode }) {
+  const appWindow = getCurrentWindow();
+
+  return (
+    <div className="windowShell">
+      <header
+        className="windowTitlebar"
+        onMouseDown={(event) => {
+          if (event.button !== 0) return;
+          if (event.detail === 2) {
+            void appWindow.toggleMaximize();
+            return;
+          }
+          void appWindow.startDragging();
+        }}
+      >
+        <span className="windowTitle">Kraken Desktop</span>
+        <div className="windowControls" onMouseDown={(event) => event.stopPropagation()}>
+          <button type="button" aria-label="Minimizar" title="Minimizar" onClick={() => void appWindow.minimize()}>
+            <FiMinus aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Maximizar ou restaurar" title="Maximizar ou restaurar" onClick={() => void appWindow.toggleMaximize()}>
+            <LuMaximize aria-hidden="true" />
+          </button>
+          <button type="button" className="windowClose" aria-label="Fechar" title="Fechar" onClick={() => void appWindow.close()}>
+            <span aria-hidden="true">⤬</span>
+          </button>
+        </div>
+      </header>
+      <div className="windowContent">{children}</div>
+    </div>
+  );
+}
 
 // Sua Sidebar importada normalmente
 import { Sidebar } from "./shared/components/Sidebar/index.tsx";
@@ -25,6 +66,7 @@ type Page =
   | { name: "catalog"; groupId?: string; mangaID?: string; requestChange?: boolean }
   | { name: "manageGroup"; groupId?: string }
   | { name: "profile" }
+  | { name: "security" }
   | { name: "storage" }
   | { name: "admin" };
 
@@ -34,20 +76,21 @@ export default function App() {
 
   // 1. Se for a tela de login, renderiza pura (sem sidebar, sem flexbox, ocupa a tela toda)
   if (page.name === "login") {
-    return <Login onLogin={() => setPage({ name: "home" })} />;
+    return <WindowShell><Login onLogin={() => setPage({ name: "home" })} /></WindowShell>;
   }
 
   // 2. Para qualquer outra página, o React monta esse bloco com Flexbox estrutural
-  return (
+  return <WindowShell>
     <div
       style={{
         display: "flex",
         width: "100vw",
-        height: "100vh",
+        height: "100%",
         overflow: "hidden",
       }}
     >
       <ReaderPinSync />
+      <StorageTransferSync />
       {/* 💥 AJUSTE AQUI: Passamos a função setPage para a Sidebar conseguir mudar as telas */}
       <Sidebar
         setPage={setPage}
@@ -64,7 +107,7 @@ export default function App() {
       <main
         style={{
           flexGrow: 1,
-          height: "100vh",
+          height: "100%",
           overflowY: "auto",
           padding: "24px",
         }}
@@ -121,13 +164,14 @@ export default function App() {
               }
             />
           )}
-          {page.name === "catalog" && <Catalog initialGroupID={page.groupId} initialMangaID={page.mangaID} initialRequestChange={page.requestChange} onBackToCatalog={() => setPage({ name: "catalog", groupId: page.groupId })} />}
-          {page.name === "manageGroup" && <ManageGroup initialGroupID={page.groupId} onNavigateStorage={() => setPage({ name: "storage" })} />}
+          {page.name === "catalog" && <Catalog initialGroupID={page.groupId} initialMangaID={page.mangaID} initialRequestChange={page.requestChange} onBackToCatalog={() => setPage({ name: "catalog", groupId: page.groupId })} onNavigateGroup={(groupID) => setPage({ name: "group", groupId: groupID })} />}
+          {page.name === "manageGroup" && <ManageGroup initialGroupID={page.groupId} onNavigateStorage={() => setPage({ name: "storage" })} onNavigateScans={() => setPage({ name: "home" })} />}
           {page.name === "profile" && <Profile />}
+          {page.name === "security" && <Security />}
           {page.name === "storage" && <Storage />}
           {page.name === "admin" && <Admin />}
         </div>
       </main>
     </div>
-  );
+  </WindowShell>;
 }
