@@ -25,7 +25,10 @@ jobs:
       matrix:
         include:
           - name: Linux
-            os: ubuntu-24.04
+            # Tauri recommends building AppImages on the oldest supported
+            # Linux base. Ubuntu 22.04 provides WebKitGTK 4.1 while keeping
+            # the generated AppImage compatible with newer distributions.
+            os: ubuntu-22.04
             bundles: deb,appimage,rpm
             no_strip: "true"
           - name: Windows
@@ -59,7 +62,7 @@ jobs:
             curl \
             file \
             libayatana-appindicator3-dev \
-            libfuse2t64 \
+            libfuse2 \
             libssl-dev \
             libwebkit2gtk-4.1-dev \
             librsvg2-dev \
