@@ -172,6 +172,17 @@ p {
   margin-top: 1rem;
 }
 
+.sidebarDivider {
+  display: none;
+  height: 1px;
+  margin: 0.25rem 0.25rem;
+  background: rgb(255 255 255 / 28%);
+}
+
+.collapsed .sidebarDivider {
+  display: block;
+}
+
 .sidebarList {
   margin: 0;
   padding: 0;

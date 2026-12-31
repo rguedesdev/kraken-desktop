@@ -105,7 +105,7 @@
 
 .enterBtn:hover:not(:disabled) { background: #2563eb; }
 .enterBtn:active:not(:disabled) { transform: scale(0.985); }
-.enterBtn:disabled { opacity: 0.62; cursor: wait; }
+.enterBtn:disabled { opacity: 0.62; cursor: default; }
 
 .spinner {
   width: 15px;

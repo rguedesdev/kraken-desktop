@@ -121,6 +121,8 @@ export function Sidebar({ setPage, onLogout, onAdmin }: SidebarProps) {
             </li> */}
           </ul>
 
+          <div className={styles.sidebarDivider} aria-hidden="true" />
+
           <ul className={styles.sidebarList}>
             {isOpen && (
               <li className={`${styles.sidebarItem} ${styles.itemHeading}`}>
