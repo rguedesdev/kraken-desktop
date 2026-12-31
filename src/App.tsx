@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { FiMinus } from "react-icons/fi";
@@ -22,18 +22,48 @@ import "./App.css";
 
 function WindowShell({ children }: { children: ReactNode }) {
   const appWindow = getCurrentWindow();
+  const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    const handleMouseMove = (event: MouseEvent) => {
+      const start = dragStart.current;
+      if (!start || isDragging) return;
+
+      const distance = Math.hypot(event.screenX - start.x, event.screenY - start.y);
+      if (distance < 5) return;
+
+      dragStart.current = null;
+      setIsDragging(true);
+      void appWindow.startDragging().finally(() => setIsDragging(false));
+    };
+
+    const handleMouseUp = () => {
+      dragStart.current = null;
+      setIsDragging(false);
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [appWindow, isDragging]);
 
   return (
     <div className="windowShell">
       <header
-        className="windowTitlebar"
+        className={`windowTitlebar${isDragging ? " isDragging" : ""}`}
         onMouseDown={(event) => {
           if (event.button !== 0) return;
+          event.preventDefault();
           if (event.detail === 2) {
+            dragStart.current = null;
             void appWindow.toggleMaximize();
             return;
           }
-          void appWindow.startDragging();
+          dragStart.current = { x: event.screenX, y: event.screenY };
         }}
       >
         <span className="windowTitle">Kraken Desktop</span>

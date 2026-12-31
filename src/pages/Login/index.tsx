@@ -66,7 +66,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
     <div className={styles.loginPage}>
       <main className={styles.signInContainer}>
         <section className={styles.signInBox} aria-labelledby="signin-title">
-          <img className={styles.logoImage} src={Logo} alt="Kraken Mangas" />
+          <img className={styles.logoImage} src={Logo} alt="Kraken Mangas" draggable={false} />
           <h1 id="signin-title" className={styles.loginTitle}>{challenge ? "Confirme sua identidade" : "Acesse sua conta"}</h1>
 
           {challenge ? <form autoComplete="off" onSubmit={submitTwoFactor}>

@@ -1426,18 +1426,6 @@ fn upload_folder_to_ipfs_blocking(
 ========================= */
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // On KDE Wayland, GTK can otherwise start the WebView through XWayland.
-    // In that mode KWin sees the Cargo executable name (`app`) as the window
-    // identity and cannot match the configured GTK application ID or desktop
-    // entry. Keep an explicitly chosen backend untouched, but prefer native
-    // Wayland whenever this is a Wayland session.
-    #[cfg(target_os = "linux")]
-    if std::env::var_os("WAYLAND_DISPLAY").is_some()
-        && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
-    {
-        std::env::set_var("GDK_BACKEND", "wayland");
-    }
-
     // Keep the runtime context authoritative. This is the value consumed by
     // Tauri when it creates the GTK event loop and forwards the application ID
     // to the Wayland xdg_toplevel surface.
