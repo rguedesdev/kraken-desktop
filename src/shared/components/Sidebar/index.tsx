@@ -4,6 +4,7 @@ import { FiLogOut } from "react-icons/fi";
 import { FaShieldHalved } from "react-icons/fa6";
 import { RiShieldKeyholeLine } from "react-icons/ri";
 import { MdPersonOutline, MdStorage } from "react-icons/md";
+import { VscVersions } from "react-icons/vsc";
 import styles from "./sidebar.module.css";
 
 import { RxDashboard } from "react-icons/rx";
@@ -26,6 +27,7 @@ type Page =
   | { name: "profile" }
   | { name: "security" }
   | { name: "storage" }
+  | { name: "version" }
   | { name: "admin" };
 
 // 2. Tipamos as Props que a nossa Sidebar aceita receber
@@ -74,7 +76,7 @@ export function Sidebar({ setPage, onLogout, onAdmin }: SidebarProps) {
           <ul className={styles.sidebarList}>
             {isOpen && (
               <li className={`${styles.sidebarItem} ${styles.itemHeading}`}>
-                <h2 className={styles.sidebarItemHeading}>Geral</h2>
+                <h2 className={styles.sidebarItemHeading}>Scans</h2>
               </li>
             )}
 
@@ -87,7 +89,7 @@ export function Sidebar({ setPage, onLogout, onAdmin }: SidebarProps) {
                 <span className={styles.icon}>
                   <RxDashboard size={18} />
                 </span>
-                {isOpen && <span className={styles.text}>Visão geral</span>}
+                {isOpen && <span className={styles.text}>Minhas Scans</span>}
               </button>
             </li>
             <li className={styles.sidebarItem}>
@@ -99,7 +101,7 @@ export function Sidebar({ setPage, onLogout, onAdmin }: SidebarProps) {
                 <span className={styles.icon}>
                   <ImMakeGroup size={16} />
                 </span>
-                {isOpen && <span className={styles.text}>Gerenciar grupos</span>}
+                {isOpen && <span className={styles.text}>Gerenciar Scan</span>}
               </button>
             </li>
             {isAdmin && <li className={styles.sidebarItem}>
@@ -122,7 +124,7 @@ export function Sidebar({ setPage, onLogout, onAdmin }: SidebarProps) {
           <ul className={styles.sidebarList}>
             {isOpen && (
               <li className={`${styles.sidebarItem} ${styles.itemHeading}`}>
-                <h2 className={styles.sidebarItemHeading}>Conta</h2>
+                <h2 className={styles.sidebarItemHeading}>Configurações</h2>
               </li>
             )}
 
@@ -161,6 +163,18 @@ export function Sidebar({ setPage, onLogout, onAdmin }: SidebarProps) {
                   <MdStorage size={20} />
                 </span>
                 {isOpen && <span className={styles.text}>Armazenamento IPFS</span>}
+              </button>
+            </li>
+
+            <li className={styles.sidebarItem}>
+              <button
+                className={styles.sidebarLink}
+                type="button"
+                onClick={() => setPage({ name: "version" })}
+                data-tooltip="Sobre o aplicativo"
+              >
+                <span className={styles.icon}><VscVersions size={20} /></span>
+                {isOpen && <span className={styles.text}>Sobre o aplicativo</span>}
               </button>
             </li>
           </ul>

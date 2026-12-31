@@ -14,6 +14,7 @@ import Profile from "./pages/Profile";
 import Storage from "./pages/Storage";
 import Admin from "./pages/Admin";
 import Security from "./pages/Security";
+import Version from "./pages/Version";
 import ReaderPinSync from "./components/ReaderPinSync";
 import StorageTransferSync from "./components/StorageTransferSync";
 import { setReaderNodeOnline, type Manga as MangaData } from "./services/graphql";
@@ -68,6 +69,7 @@ type Page =
   | { name: "profile" }
   | { name: "security" }
   | { name: "storage" }
+  | { name: "version" }
   | { name: "admin" };
 
 export default function App() {
@@ -169,6 +171,7 @@ export default function App() {
           {page.name === "profile" && <Profile />}
           {page.name === "security" && <Security />}
           {page.name === "storage" && <Storage />}
+          {page.name === "version" && <Version />}
           {page.name === "admin" && <Admin />}
         </div>
       </main>

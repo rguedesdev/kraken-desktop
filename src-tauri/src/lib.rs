@@ -1461,6 +1461,8 @@ pub fn run() {
                     128,
                     128,
                 ))?;
+                window.show()?;
+                window.set_focus()?;
             }
 
             // 1. Criamos os itens do menu da bandeja
