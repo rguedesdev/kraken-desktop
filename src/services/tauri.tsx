@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { API_URL } from "../api";
 
 export interface ChapterUploadProgress {
   completed: number;
@@ -99,7 +100,7 @@ export async function uploadFolder(folder: string, onProgress?: (progress: Chapt
       }[]
     >("upload_folder_to_ipfs", {
       folder,
-      apiUrl: "http://localhost:5000",
+      apiUrl: API_URL,
       authToken: token,
     });
   } finally {

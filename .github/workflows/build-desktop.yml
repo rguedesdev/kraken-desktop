@@ -42,7 +42,6 @@ jobs:
 
     env:
       NO_STRIP: ${{ matrix.no_strip }}
-      VITE_API_URL: ${{ secrets.VITE_API_URL }}
 
     steps:
       - name: Checkout
@@ -77,10 +76,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Validate API endpoint
-        run: node -e "if (!process.env.VITE_API_URL) throw new Error('VITE_API_URL is not configured')"
-
       - name: Build installers
+        env:
+          VITE_API_URL: https://api.krakenmangas.org
         run: npm run tauri build -- --bundles ${{ matrix.bundles }}
 
       - name: Upload Linux installers
