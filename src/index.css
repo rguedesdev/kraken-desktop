@@ -53,6 +53,7 @@ button[data-variant="danger"]:not(:disabled):hover {
 body {
   background-color: var(--bg-color);
   color: var(--text-color-primary);
+  font-family: "Poppins", sans-serif;
 }
 
 input:not([type="checkbox"]):not([type="radio"]):focus-visible,

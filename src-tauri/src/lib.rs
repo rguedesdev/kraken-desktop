@@ -1508,19 +1508,6 @@ pub fn run() {
                         _ => {}
                     }
                 })
-                .on_tray_icon_event(|tray, event| {
-                    // Simplificamos o tratamento do evento: qualquer tipo de clique físico direto no ícone (Single ou Double) vai tentar restaurar a janela
-                    match event {
-                        tauri::tray::TrayIconEvent::Click { .. } => {
-                            let app_handle = tray.app_handle();
-                            if let Some(window) = app_handle.get_webview_window("main") {
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
-                        }
-                        _ => {}
-                    }
-                })
                 .build(app)
                 .unwrap();
 
