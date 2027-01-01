@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import styles from "./app-select.module.css";
 
 export interface AppSelectOption {
   value: string;
-  label: string;
+  label: ReactNode;
+  searchText?: string;
 }
 
 interface AppSelectProps {
@@ -29,7 +30,7 @@ export default function AppSelect({ value, options, onChange, ariaLabel, ariaInv
   const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : null;
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
   const filteredOptions = normalizedQuery
-    ? options.filter((option) => `${option.label} ${option.value}`.toLocaleLowerCase().includes(normalizedQuery))
+    ? options.filter((option) => `${option.searchText ?? option.label} ${option.value}`.toLocaleLowerCase().includes(normalizedQuery))
     : options;
 
   useEffect(() => {

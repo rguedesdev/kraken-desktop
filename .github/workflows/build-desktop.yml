@@ -76,6 +76,47 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Bundle Kubo IPFS binary (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src-tauri/resources/ipfs
+          curl --fail --location --silent --show-error \
+            "https://dist.ipfs.tech/kubo/v0.31.0/kubo_v0.31.0_linux-amd64.tar.gz" \
+            -o /tmp/kubo.tar.gz
+          tar -xzf /tmp/kubo.tar.gz -C /tmp
+          install -m 755 /tmp/kubo/ipfs src-tauri/resources/ipfs/ipfs
+
+      - name: Bundle Kubo IPFS binary (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path 'src-tauri/resources/ipfs' | Out-Null
+          $archive = Join-Path $env:RUNNER_TEMP 'kubo.zip'
+          Invoke-WebRequest -Uri 'https://dist.ipfs.tech/kubo/v0.31.0/kubo_v0.31.0_windows-amd64.zip' -OutFile $archive
+          $extract = Join-Path $env:RUNNER_TEMP 'kubo'
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          Copy-Item (Join-Path $extract 'kubo/ipfs.exe') 'src-tauri/resources/ipfs/ipfs.exe' -Force
+
+      - name: Bundle Kubo IPFS binary (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src-tauri/resources/ipfs
+          if [ "${RUNNER_ARCH}" = "ARM64" ]; then
+            asset="darwin-arm64"
+          else
+            asset="darwin-amd64"
+          fi
+          curl --fail --location --silent --show-error \
+            "https://dist.ipfs.tech/kubo/v0.31.0/kubo_v0.31.0_${asset}.tar.gz" \
+            -o /tmp/kubo.tar.gz
+          tar -xzf /tmp/kubo.tar.gz -C /tmp
+          install -m 755 /tmp/kubo/ipfs src-tauri/resources/ipfs/ipfs
+
       - name: Build installers
         env:
           VITE_API_URL: https://api.krakenmangas.org

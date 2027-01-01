@@ -662,6 +662,26 @@ fn download_ipfs_if_needed() -> Result<(), String> {
         return Ok(()); // Já baixado!
     }
 
+    // Production installers include Kubo under the Tauri resources directory.
+    // Copy it to the per-user data directory so the existing repository and
+    // daemon code can keep using a writable, user-owned path.
+    if let Some(bundled_path) = std::env::var_os("KRAKEN_IPFS_BUNDLED_BIN").map(PathBuf::from) {
+        if bundled_path.is_file() {
+            fs::create_dir_all(bin_path.parent().unwrap()).map_err(|e| e.to_string())?;
+            fs::copy(&bundled_path, &bin_path)
+                .map_err(|e| format!("Não foi possível copiar o binário IPFS empacotado: {e}"))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mut permissions = fs::metadata(&bin_path).map_err(|e| e.to_string())?.permissions();
+                permissions.set_mode(0o755);
+                fs::set_permissions(&bin_path, permissions).map_err(|e| e.to_string())?;
+            }
+            println!("✅ Binário IPFS empacotado copiado para: {:?}", bin_path);
+            return Ok(());
+        }
+    }
+
     println!(
         "📥 Binário do IPFS não encontrado. Iniciando download da versão {}...",
         IPFS_VERSION
@@ -1440,6 +1460,24 @@ pub fn run() {
         .manage(IpfsProcess(Mutex::new(IpfsChildren::default())))
         .setup(|app| {
             let handle = app.handle().clone();
+
+            #[cfg(desktop)]
+            {
+                use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+                let _ = app.handle().plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None::<Vec<&str>>));
+                // The desktop is intentionally a background/tray application.
+                // Register it once so it is available after the next login on
+                // Windows, Linux and macOS as well.
+                let _ = app.autolaunch().enable();
+            }
+
+            if let Ok(resource_dir) = app.path().resource_dir() {
+                let filename = if cfg!(target_os = "windows") { "ipfs.exe" } else { "ipfs" };
+                let bundled_path = resource_dir.join("resources/ipfs").join(filename);
+                if bundled_path.is_file() {
+                    std::env::set_var("KRAKEN_IPFS_BUNDLED_BIN", bundled_path);
+                }
+            }
 
             // Define the Linux task/window icon at runtime as well. This avoids
             // the desktop environment falling back to the generic Wry/Tauri icon.

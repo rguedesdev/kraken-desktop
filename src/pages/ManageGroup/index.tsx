@@ -13,6 +13,7 @@ import { groupSchema } from "../../shared/validation";
 import type { z } from "zod";
 import modalStyles from "../../shared/components/modal.module.css";
 import AppSelect from "../../shared/components/AppSelect";
+import CountryFlag from "../../shared/components/CountryFlag";
 
 type GroupValues = z.output<typeof groupSchema>;
 type GroupFormValues = z.input<typeof groupSchema>;
@@ -146,7 +147,7 @@ export default function ManageGroup({ initialGroupID, onNavigateStorage, onNavig
             <strong>Novo Grupo</strong><span>Começar um cadastro</span><small>{selectedID === "new" ? "Selecionado" : "Criar Grupo"}</small>
           </button>
           {groups.map((group) => <button type="button" key={group.id} className={`${styles.groupCard} ${selectedID === group.id ? styles.groupCardSelected : ""}`} aria-pressed={selectedID === group.id} onClick={() => choose(group.id)}>
-            <strong>{group.name}</strong><span>{group.countryFlag} {group.country}</span><small>{selectedID === group.id ? "Selecionado para edição" : "Editar informações"}</small>
+            <strong>{group.name}</strong><span><CountryFlag code={group.countryCode} title={group.country} /> {group.country}</span><small>{selectedID === group.id ? "Selecionado para edição" : "Editar informações"}</small>
           </button>)}
         </div>
       </fieldset>
@@ -154,7 +155,7 @@ export default function ManageGroup({ initialGroupID, onNavigateStorage, onNavig
       {errors.name && <p className={styles.fieldError} role="alert">{errors.name.message}</p>}
       <textarea required placeholder="Descrição" aria-invalid={Boolean(errors.description)} {...register("description")} />
       {errors.description && <p className={styles.fieldError} role="alert">{errors.description.message}</p>}
-      <label>País<Controller control={control} name="countryCode" render={({ field }) => <AppSelect searchable ariaLabel="País" ariaInvalid={Boolean(errors.countryCode)} value={field.value} onChange={field.onChange} placeholder="Selecione um país" options={countries.map((country) => ({ value: country.code, label: `${country.flag} ${country.name}` }))} />} />{errors.countryCode && <small className={styles.fieldError} role="alert">{errors.countryCode.message}</small>}</label>
+      <label>País<Controller control={control} name="countryCode" render={({ field }) => <AppSelect searchable ariaLabel="País" ariaInvalid={Boolean(errors.countryCode)} value={field.value} onChange={field.onChange} placeholder="Selecione um país" options={countries.map((country) => ({ value: country.code, searchText: country.name, label: <><CountryFlag code={country.code} title={country.name} /> {country.name}</> }))} />} />{errors.countryCode && <small className={styles.fieldError} role="alert">{errors.countryCode.message}</small>}</label>
       {isHades && !selected && <label className={styles.adultCheck}><input type="checkbox" {...register("isThirdParty")} /><span><strong>Grupo de terceiro</strong><small>Permitir que outros usuários reivindiquem esta scan.</small></span></label>}
       <fieldset style={{display:"grid",gap:14,padding:18,border:"1px solid #ffffff18",borderRadius:10}}><legend style={{padding:"0 7px",fontWeight:700}}>Redes Sociais</legend><p className={styles.muted}>Todos os links são opcionais e devem usar HTTPS.</p>
         <label>Website<input type="url" autoComplete="off" maxLength={500} placeholder="https://seusite.com" aria-invalid={Boolean(errors.socialMedias?.site)} {...register("socialMedias.site")} /></label>

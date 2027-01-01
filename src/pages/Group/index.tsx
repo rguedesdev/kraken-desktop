@@ -27,6 +27,7 @@ import { teamSearchSchema } from "../../shared/validation";
 import { MdStorage } from "react-icons/md";
 import AppSelect from "../../shared/components/AppSelect";
 import { LoadingScreen } from "../../shared/components/LoadingScreen";
+import CountryFlag from "../../shared/components/CountryFlag";
 
 interface GroupProps { groupId: string; onSelectManga: (manga: MangaData, groupID: string) => void; onEditGroup: (groupID: string) => void; onAddManga: (groupID: string) => void; onNavigateStorage: () => void }
 function Group({ groupId, onSelectManga, onEditGroup, onAddManga, onNavigateStorage }: GroupProps) {
@@ -169,7 +170,7 @@ function Group({ groupId, onSelectManga, onEditGroup, onAddManga, onNavigateStor
           />
           <div className={styles.groupHeaderTexts}>
             <h1 className={styles.name}>{group.name}</h1>
-            <span className={styles.groupCountry}><FiMapPin aria-hidden="true" /><span>{group.country} {group.countryFlag}</span></span>
+            <span className={styles.groupCountry}><FiMapPin aria-hidden="true" /><span><CountryFlag code={group.countryCode} title={group.country} /> {group.country}</span></span>
             <p className={styles.groupDescription}>{group.description}</p>
           </div>
           <button className={styles.editGroupButton} type="button" onClick={() => onEditGroup(group.id)}>
