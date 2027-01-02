@@ -23,6 +23,20 @@ const MIN_COLLABORATOR_STORAGE_GB: f64 = 1.0;
 const BYTES_PER_GB: f64 = 1_073_741_824.0;
 static IPFS_DOWNLOAD_LOCK: Mutex<()> = Mutex::new(());
 
+fn ipfs_command(path: impl AsRef<Path>) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = Command::new(path.as_ref());
+        command.creation_flags(0x08000000);
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new(path.as_ref())
+    }
+}
+
 fn default_collaborator_storage_gb() -> f64 { MIN_COLLABORATOR_STORAGE_GB }
 fn default_group_storage_enabled() -> bool { false }
 
@@ -827,7 +841,7 @@ fn start_reader_ipfs_daemon() -> Result<Option<Child>, String> {
     prepare_reader_repo()?;
     if reader_ipfs_api_is_ready() { return Ok(None); }
 
-    let mut child = Command::new(&bin)
+    let mut child = ipfs_command(&bin)
         .arg("daemon")
         .env("IPFS_PATH", &repo)
         // Never inherit the parent console. On Windows that would open a
@@ -1156,7 +1170,7 @@ fn start_ipfs_daemon() -> Result<Option<Child>, String> {
     }
 
     println!("🚀 Iniciando IPFS daemon em background...");
-    let mut child = Command::new(&bin)
+    let mut child = ipfs_command(&bin)
         .arg("daemon")
         .env("IPFS_PATH", &repo)
         // Never inherit the parent console. On Windows that would open a
@@ -1283,7 +1297,7 @@ fn upload_folder_to_ipfs_blocking(
             .ok_or_else(|| format!("{name} não contém uma imagem JPEG, PNG ou WebP válida."))?;
         let upload_name = telegram_upload_filename(&name, mime);
 
-        let mut child = match Command::new(&bin)
+        let mut child = match ipfs_command(&bin)
             .args([
                 "add",
                 "-Q",
