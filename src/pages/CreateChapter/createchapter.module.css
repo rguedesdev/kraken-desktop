@@ -446,3 +446,28 @@
 .folderFieldset{min-width:0;padding:8px 14px;border:1px solid #ffffff18;border-radius:10px}.folderFieldset .fieldLabel{display:table;margin-inline:auto;padding:0 7px;text-align:center}.folderFieldset .folderPicker{justify-content:center;padding:0;border:0}.folderFieldset .selectedFolder{flex:0 1 560px}.folderFieldset .helpText{margin-top:16px;margin-bottom:0;text-align:center}
 .typeFieldset{min-width:0;padding:14px;border:1px solid #ffffff18;border-radius:10px}.typeFieldset .fieldLabel{display:table;margin-inline:auto;padding:0 7px}.typeFieldset .helpText{margin-top:16px;margin-bottom:0}
 .modeTabs::before{display:none}.modeTabs{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-height:0;padding:5px}.modeTabs button{position:relative;z-index:1;width:100%;padding:11px 14px;border:1px solid #ffffff14;border-radius:7px;background:#343746;color:#b8bfce;font:inherit;font-size:.84rem;font-weight:650;cursor:pointer;transition:none}.modeTabs button:hover:not(:disabled){background:#3b3f4e;color:#fff}.modeTabs button.activeTab{border-color:#3b82f6;background:#3b82f6;color:#fff}.modeTabs button:disabled{cursor:wait;opacity:.55}
+
+/* Fila exibida após selecionar a pasta da obra */
+.batchSection{gap:18px;padding:24px;border:1px solid #ffffff14;border-radius:14px;background:#343746;box-shadow:0 10px 28px #0002}
+.batchFolderFieldset{display:grid;gap:14px;min-width:0;margin:0;padding:16px;border:1px solid #ffffff18;border-radius:12px;background:#292c38}
+.batchFolderFieldset legend{padding:0 8px;color:#f4f5f8;font-size:.88rem;font-weight:700}
+.batchActions{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:10px}
+.batchActions button{min-height:44px;padding:10px 16px;border:1px solid transparent;border-radius:9px;font:inherit;font-size:.84rem;font-weight:650;transition:background .15s ease,border-color .15s ease,color .15s ease}
+.batchActions .secondaryBtn,.batchActions .createBtn{width:auto;min-width:190px;flex:0 0 auto;background:#3b82f6}
+.batchActions .secondaryBtn:hover:not(:disabled),.batchActions .createBtn:hover:not(:disabled){background:#2563eb}
+.batchActions .dangerBtn{min-width:160px;background:#a92d44}
+.batchActions .dangerBtn:hover:not(:disabled){background:#c23b55}
+.batchHelp,.batchMessage{margin:0;color:#b8bfce;font-size:.82rem;line-height:1.5}
+.batchMessage{padding:12px 14px;border:1px solid #60a5fa33;border-radius:10px;background:#3b82f614;color:#dbeafe}
+.queueSummary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;padding:14px 16px;border:1px solid #ffffff18;border-radius:10px;background:#292c38;color:#c5cad6;font-size:.82rem;line-height:1.45}
+.queueSummary span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.queueSummary strong{color:#f4f5f8;font-weight:700}
+.reviewList{display:grid;gap:12px}.reviewCard{display:grid;gap:14px;min-width:0;padding:16px;border:1px solid #ffffff18;border-radius:12px;background:#292c38;box-shadow:0 6px 16px #00014}
+.reviewCard>header,.reviewCard>footer{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.includeToggle{display:flex;min-width:0;align-items:center;gap:9px;color:#f4f5f8;font-size:.88rem;font-weight:700}.includeToggle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.includeToggle input{width:17px;height:17px;flex:0 0 auto;margin:0;accent-color:#3b82f6}
+.statusBadge{flex:0 0 auto;padding:5px 9px;border:1px solid #ffffff18;border-radius:999px;background:#454958;color:#eef0f5;font-size:.7rem;font-weight:700;white-space:nowrap}
+.reviewFields{display:grid;grid-template-columns:minmax(110px,.35fr) minmax(220px,1fr) minmax(170px,.45fr);gap:12px}.reviewFields label{display:grid;min-width:0;gap:6px;color:#c5cad6;font-size:.75rem;font-weight:650}
+.reviewFields input{width:100%;min-width:0;min-height:44px;box-sizing:border-box;padding:10px 12px;border:1px solid #ffffff24;border-radius:8px;outline:none;background:#222530;color:#f7f8fb;font:inherit;font-size:.84rem;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease}
+.reviewFields input::placeholder{color:#8f96a7}.reviewFields input:focus-visible{border-color:#60a5fa;background:#282d3b;box-shadow:0 0 0 3px #60a5fa24}.reviewFields input:disabled{color:#aeb3c1;cursor:not-allowed;opacity:.62}
+.reviewCard>footer{color:#9da5b6;font-size:.74rem;line-height:1.4}.reviewCard>footer span{display:inline-flex;min-width:0;align-items:center;gap:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.itemError{margin:0;padding:9px 11px;border:1px solid #f04a6844;border-radius:8px;background:#f04a6810;color:#ffb0be;font-size:.78rem;line-height:1.4}
+@media(max-width:850px){.reviewFields{grid-template-columns:1fr 1fr}.reviewFields label:nth-child(2){grid-column:1/-1;grid-row:1}.queueSummary,.reviewCard>footer{grid-template-columns:1fr;align-items:flex-start;flex-direction:column}}
