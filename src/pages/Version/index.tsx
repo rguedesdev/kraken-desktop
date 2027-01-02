@@ -1,10 +1,18 @@
+import { useEffect, useState } from "react";
 import { LuCircleCheck, LuFlaskConical, LuSparkles } from "react-icons/lu";
 import { VscVersions } from "react-icons/vsc";
+import { getVersion } from "@tauri-apps/api/app";
 import styles from "./version.module.css";
 
-const APP_VERSION = "Alpha 0.1.0";
+const FALLBACK_VERSION = "0.1.0";
 
 export default function Version() {
+  const [appVersion, setAppVersion] = useState(FALLBACK_VERSION);
+
+  useEffect(() => {
+    void getVersion().then(setAppVersion).catch(() => undefined);
+  }, []);
+
   return (
     <section className={styles.page} aria-labelledby="version-title">
       <header className={styles.heading}>
@@ -29,7 +37,7 @@ export default function Version() {
         <div className={styles.versionRow}>
           <div>
             <span className={styles.label}>Versão instalada</span>
-            <strong>{APP_VERSION}</strong>
+            <strong>Alpha {appVersion}</strong>
           </div>
           <span className={styles.status}><LuCircleCheck aria-hidden="true" /> Em desenvolvimento</span>
         </div>

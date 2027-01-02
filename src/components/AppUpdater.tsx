@@ -91,7 +91,7 @@ export default function AppUpdater() {
         {state === "error" && <>
           <p>Não foi possível concluir a atualização.</p>
           <span className={styles.error}>{error}</span>
-          <button className={styles.action} type="button" onClick={() => void installUpdate}>Tentar novamente</button>
+          <button className={styles.action} type="button" onClick={() => void installUpdate()}>Tentar novamente</button>
         </>}
       </div>
     </aside>

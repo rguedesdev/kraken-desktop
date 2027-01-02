@@ -59,7 +59,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
     setSubmittingTwoFactor(true);
     const data = new FormData(event.currentTarget);
     try {
-      const result = await completeTwoFactorSignIn(challenge!.id, String(data.get("twoFactorCode") ?? ""));
+      const result = await completeTwoFactorSignIn(challenge!.id, String(data.get("securityCode") ?? ""));
       if (!result.completeTwoFactorSignIn.token) throw new Error("Não foi possível concluir o login.");
       localStorage.setItem("token", result.completeTwoFactorSignIn.token);
       const user = await getMe();
@@ -79,7 +79,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
           <h1 id="signin-title" className={styles.loginTitle}>{challenge ? "Confirme sua identidade" : "Acesse sua conta"}</h1>
 
           {challenge ? <form autoComplete="off" onSubmit={submitTwoFactor}>
-            <div className={styles.fieldWrapper}><label className={styles.fieldLabel} htmlFor="twoFactorCode">Código de segurança</label><input className={styles.loginInput} id="twoFactorCode" name="twoFactorCode" type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000" autoComplete="one-time-code" value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.currentTarget.value.replace(/\D/g, "").slice(0, 6))} required /></div>
+            <div className={styles.fieldWrapper}><label className={styles.fieldLabel} htmlFor="securityCode">Código de segurança</label><input className={styles.loginInput} id="securityCode" name="securityCode" type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000" autoComplete="new-password" value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.currentTarget.value.replace(/\D/g, "").slice(0, 6))} required /></div>
             <button className={styles.enterBtn} disabled={submittingTwoFactor}>
               {submittingTwoFactor && <span className={styles.spinner} aria-hidden="true" />}
               {submittingTwoFactor ? "Validando…" : "Validar código"}
