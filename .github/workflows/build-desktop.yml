@@ -150,8 +150,7 @@ jobs:
           name: kraken-desktop-Linux
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
-            src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz
-            src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz.sig
+            src-tauri/target/release/bundle/appimage/*.AppImage.sig
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm
           if-no-files-found: error
@@ -236,16 +235,19 @@ jobs:
             printf '%s/%s' "$release_base" "$asset_name"
           }
 
-          linux_archive="$(find_asset '*.AppImage.tar.gz')"
+          linux_archive="$(find_asset '*.AppImage')"
           linux_signature="${linux_archive}.sig"
           windows_archive="$(find_asset '*.nsis.zip')"
           windows_signature="${windows_archive}.sig"
           mac_archive="$(find_asset '*.app.tar.gz')"
           mac_signature="${mac_archive}.sig"
 
-          test -n "$linux_archive" && test -f "$linux_signature"
-          test -n "$windows_archive" && test -f "$windows_signature"
-          test -n "$mac_archive" && test -f "$mac_signature"
+          test -n "$linux_archive" || { echo "Linux updater artifact not found:"; find release-assets -type f -print; exit 1; }
+          test -f "$linux_signature" || { echo "Linux signature not found: $linux_signature"; find release-assets -type f -print; exit 1; }
+          test -n "$windows_archive" || { echo "Windows updater artifact not found:"; find release-assets -type f -print; exit 1; }
+          test -f "$windows_signature" || { echo "Windows signature not found: $windows_signature"; find release-assets -type f -print; exit 1; }
+          test -n "$mac_archive" || { echo "macOS updater artifact not found:"; find release-assets -type f -print; exit 1; }
+          test -f "$mac_signature" || { echo "macOS signature not found: $mac_signature"; find release-assets -type f -print; exit 1; }
 
           linux_sig="$(tr -d '\n' < "$linux_signature")"
           windows_sig="$(tr -d '\n' < "$windows_signature")"
