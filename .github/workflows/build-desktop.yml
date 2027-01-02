@@ -2,9 +2,6 @@ name: Build Kraken Desktop
 
 on:
   push:
-    branches:
-      - main
-      - develop
     tags:
       - "v*"
   workflow_dispatch:
@@ -163,11 +160,9 @@ jobs:
           name: kraken-desktop-Windows
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/bundle/nsis/*.zip
-            src-tauri/target/release/bundle/nsis/*.zip.sig
+            src-tauri/target/release/bundle/nsis/*.exe.sig
             src-tauri/target/release/bundle/msi/*.msi
-            src-tauri/target/release/bundle/msi/*.zip
-            src-tauri/target/release/bundle/msi/*.zip.sig
+            src-tauri/target/release/bundle/msi/*.msi.sig
           if-no-files-found: error
           retention-days: 14
 
@@ -241,7 +236,7 @@ jobs:
 
           linux_archive="$(find_asset '*.AppImage')"
           linux_signature="${linux_archive}.sig"
-          windows_archive="$(find_platform_asset 'kraken-desktop-Windows/nsis' '*.zip')"
+          windows_archive="$(find_platform_asset 'kraken-desktop-Windows/nsis' '*.exe')"
           windows_signature="${windows_archive}.sig"
           mac_archive="$(find_asset '*.app.tar.gz')"
           mac_signature="${mac_archive}.sig"
