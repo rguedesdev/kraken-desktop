@@ -66,8 +66,8 @@ export async function signIn(login: string, password: string) {
   return request<{ signIn: { token?: string | null; requiresTwoFactor: boolean; challengeID?: string | null; twoFactorMethod?: "APP" | "EMAIL" | null } }>(gql`mutation ($data: SignInInput!) { signIn(data: $data) { token requiresTwoFactor challengeID twoFactorMethod } }`, { data: { login, password } });
 }
 
-export async function completeTwoFactorSignIn(challengeID: string, code?: string, recoveryCode?: string) {
-  return request<{ completeTwoFactorSignIn: { token?: string | null } }>(gql`mutation($challengeID:String!,$code:String,$recoveryCode:String){completeTwoFactorSignIn(challengeID:$challengeID,code:$code,recoveryCode:$recoveryCode){token}}`, { challengeID, code: code || null, recoveryCode: recoveryCode || null });
+export async function completeTwoFactorSignIn(challengeID: string, code?: string) {
+  return request<{ completeTwoFactorSignIn: { token?: string | null } }>(gql`mutation($challengeID:String!,$code:String){completeTwoFactorSignIn(challengeID:$challengeID,code:$code){token}}`, { challengeID, code: code || null });
 }
 
 export async function getMe() {

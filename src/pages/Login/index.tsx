@@ -49,17 +49,24 @@ function Login({ onLogin }: { onLogin: () => void }) {
     }
   }
 
+  const [submittingTwoFactor, setSubmittingTwoFactor] = useState(false);
+
   async function submitTwoFactor(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submittingTwoFactor) return;
+    setSubmittingTwoFactor(true);
     const data = new FormData(event.currentTarget);
     try {
-      const result = await completeTwoFactorSignIn(challenge!.id, String(data.get("code") ?? ""), String(data.get("recoveryCode") ?? ""));
+      const result = await completeTwoFactorSignIn(challenge!.id, String(data.get("twoFactorCode") ?? ""));
       if (!result.completeTwoFactorSignIn.token) throw new Error("Não foi possível concluir o login.");
       localStorage.setItem("token", result.completeTwoFactorSignIn.token);
       const user = await getMe();
       localStorage.setItem("user", JSON.stringify(user));
       onLogin();
-    } catch (error) { showToast(error instanceof Error ? error.message : "Código inválido.", "error"); }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Código inválido.", "error");
+      setSubmittingTwoFactor(false);
+    }
   }
 
   return (
@@ -70,10 +77,11 @@ function Login({ onLogin }: { onLogin: () => void }) {
           <h1 id="signin-title" className={styles.loginTitle}>{challenge ? "Confirme sua identidade" : "Acesse sua conta"}</h1>
 
           {challenge ? <form autoComplete="off" onSubmit={submitTwoFactor}>
-            <p className={styles.twoFactorMessage}>Digite o código {challenge.method === "APP" ? "do seu aplicativo autenticador" : "enviado para seu e-mail"}.</p>
-            <div className={styles.fieldWrapper}><label className={styles.fieldLabel} htmlFor="code">Código de segurança</label><input className={styles.loginInput} id="code" name="code" inputMode="numeric" placeholder="000000" autoComplete="off" required /></div>
-            <div className={styles.fieldWrapper}><label className={styles.fieldLabel} htmlFor="recoveryCode">Código de recuperação (opcional)</label><input className={styles.loginInput} id="recoveryCode" name="recoveryCode" placeholder="xxxxxx-xxxxxx" autoComplete="off" /></div>
-            <button className={styles.enterBtn}>Continuar</button>
+            <div className={styles.fieldWrapper}><label className={styles.fieldLabel} htmlFor="twoFactorCode">Código de segurança</label><input className={styles.loginInput} id="twoFactorCode" name="twoFactorCode" type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000" autoComplete="off" required /></div>
+            <button className={styles.enterBtn} disabled={submittingTwoFactor}>
+              {submittingTwoFactor && <span className={styles.spinner} aria-hidden="true" />}
+              {submittingTwoFactor ? "Entrando…" : "Entrar"}
+            </button>
           </form> : <form autoComplete="off" noValidate onSubmit={handleSubmit(submit)}>
             <div className={styles.fieldWrapper}>
               <label className={styles.fieldLabel} htmlFor="login">Nome de usuário ou e-mail</label>
