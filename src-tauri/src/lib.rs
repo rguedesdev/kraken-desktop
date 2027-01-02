@@ -830,8 +830,10 @@ fn start_reader_ipfs_daemon() -> Result<Option<Child>, String> {
     let mut child = Command::new(&bin)
         .arg("daemon")
         .env("IPFS_PATH", &repo)
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
+        // Never inherit the parent console. On Windows that would open a
+        // terminal window beside the desktop app for the IPFS daemon.
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|error| format!("Não foi possível iniciar o nó IPFS do leitor: {error}"))?;
 
@@ -1157,8 +1159,10 @@ fn start_ipfs_daemon() -> Result<Option<Child>, String> {
     let mut child = Command::new(&bin)
         .arg("daemon")
         .env("IPFS_PATH", &repo)
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
+        // Never inherit the parent console. On Windows that would open a
+        // terminal window beside the desktop app for the IPFS daemon.
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Erro ao iniciar daemon: {e}"))?;
 

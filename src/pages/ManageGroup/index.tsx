@@ -126,7 +126,9 @@ export default function ManageGroup({ initialGroupID, onNavigateStorage, onNavig
         ? "O link do Discord precisa ser um endereço do Discord, como https://discord.gg/seu-convite."
         : /Já existe uma scan com esse nome/i.test(detail)
           ? detail
-          : "Não foi possível salvar o grupo. Confira os dados e tente novamente.";
+          : detail.trim()
+            ? `Não foi possível ${selected ? "atualizar" : "criar"} a scan: ${detail}`
+            : `Não foi possível ${selected ? "atualizar" : "criar"} a scan. O servidor não retornou o motivo do erro.`;
       showToast(message, "error");
     } finally { setBusy(false); }
   }
