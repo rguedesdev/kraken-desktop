@@ -6,7 +6,7 @@ use std::{
     process::{Child, Command, Stdio},
     sync::Mutex,
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
@@ -1237,7 +1237,6 @@ fn upload_folder_to_ipfs_blocking(
     if !group_storage_enabled() {
         return Err("Ative o armazenamento das scans antes de publicar capítulos.".into());
     }
-    let bin = ipfs_bin();
     let repo = ipfs_repo();
     if !repo.join("config").is_file() {
         return Err(missing_group_repo_message());
@@ -1297,78 +1296,59 @@ fn upload_folder_to_ipfs_blocking(
             .ok_or_else(|| format!("{name} não contém uma imagem JPEG, PNG ou WebP válida."))?;
         let upload_name = telegram_upload_filename(&name, mime);
 
-        let mut child = match ipfs_command(&bin)
-            .args([
-                "add",
-                "-Q",
-                "--cid-version=1",
-                "--pin=true",
-                path.to_str().unwrap(),
-            ])
-            .env("IPFS_PATH", &repo)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn() {
-            Ok(child) => child,
+        // Use the local HTTP API exposed by the bundled daemon instead of
+        // spawning `ipfs add`. This keeps the bundled IPFS fully transparent
+        // to the user and avoids Windows subprocess/piped-output hangs.
+        let ipfs_part = reqwest::blocking::multipart::Part::bytes(bytes.clone())
+            .file_name(name.clone())
+            .mime_str(mime)
+            .map_err(|error| error.to_string())?;
+        let ipfs_response = match http
+            .post("http://127.0.0.1:5001/api/v0/add?pin=true&cid-version=1&progress=false")
+            .multipart(reqwest::blocking::multipart::Form::new().part("file", ipfs_part))
+            .send()
+        {
+            Ok(response) => response,
             Err(error) => {
-                let reason = format!("Falha ao iniciar o IPFS para armazenar {name}: {error}");
+                let reason = format!("Falha de comunicação com o daemon IPFS ao armazenar {name}: {error}");
                 emit_chapter_upload_progress(&app, ChapterUploadProgress {
                     completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
                 });
                 return Err(reason);
             }
         };
-        let ipfs_started_at = Instant::now();
-        let ipfs_timeout = Duration::from_secs(300);
-        loop {
-            match child.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) if ipfs_started_at.elapsed() < ipfs_timeout => thread::sleep(Duration::from_millis(250)),
-                Ok(None) => {
-                    let _ = child.kill();
-                    let _ = child.wait_with_output();
-                    let reason = format!("O IPFS demorou mais de 5 minutos para armazenar {name}. Verifique se o nó IPFS está ativo e tente novamente.");
-                    emit_chapter_upload_progress(&app, ChapterUploadProgress {
-                        completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
-                    });
-                    return Err(reason);
-                }
-                Err(error) => {
-                    let _ = child.kill();
-                    let _ = child.wait_with_output();
-                    let reason = format!("Não foi possível verificar o envio de {name} ao IPFS: {error}");
-                    emit_chapter_upload_progress(&app, ChapterUploadProgress {
-                        completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
-                    });
-                    return Err(reason);
-                }
-            }
-        }
-        let output = match child.wait_with_output() {
-            Ok(output) => output,
+        let ipfs_status = ipfs_response.status();
+        let ipfs_body = match ipfs_response.text() {
+            Ok(body) => body,
             Err(error) => {
-                let reason = format!("Não foi possível obter o resultado do IPFS para {name}: {error}");
+                let reason = format!("O IPFS retornou uma resposta inválida ao armazenar {name}: {error}");
                 emit_chapter_upload_progress(&app, ChapterUploadProgress {
                     completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
                 });
                 return Err(reason);
             }
         };
-
-        if !output.status.success() {
-            let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            let reason = if detail.contains("no IPFS repo found") || detail.contains("repo not found") {
-                missing_group_repo_message()
-            } else {
-                format!("Falha no IPFS ao armazenar {name}: {}", if detail.is_empty() { output.status.to_string() } else { detail })
-            };
+        let ipfs_result = ipfs_body
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .last()
+            .and_then(|line| serde_json::from_str::<serde_json::Value>(line).ok());
+        if !ipfs_status.is_success() || ipfs_result.as_ref().and_then(|value| value.get("Hash")).and_then(|value| value.as_str()).is_none() {
+            let detail = ipfs_result
+                .as_ref()
+                .and_then(|value| value.get("Message").or_else(|| value.get("error")))
+                .and_then(|value| value.as_str())
+                .or_else(|| (!ipfs_body.trim().is_empty()).then_some(ipfs_body.trim()))
+                .unwrap_or("resposta inesperada do daemon");
+            let reason = format!("Falha no IPFS ao armazenar {name} (HTTP {ipfs_status}): {detail}");
             emit_chapter_upload_progress(&app, ChapterUploadProgress {
                 completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
             });
             return Err(reason);
         }
-
-        let cid = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let cid = ipfs_result
+            .and_then(|value| value.get("Hash").and_then(|hash| hash.as_str()).map(str::to_owned))
+            .expect("validated IPFS response must contain Hash");
         emit_chapter_upload_progress(&app, ChapterUploadProgress {
             completed, total, file_name: name.clone(), stage: "telegram".into(), error: None,
         });
