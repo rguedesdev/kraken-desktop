@@ -37,8 +37,12 @@ fn ipfs_command(path: impl AsRef<Path>) -> Command {
     }
 }
 
-fn default_collaborator_storage_gb() -> f64 { MIN_COLLABORATOR_STORAGE_GB }
-fn default_group_storage_enabled() -> bool { false }
+fn default_collaborator_storage_gb() -> f64 {
+    MIN_COLLABORATOR_STORAGE_GB
+}
+fn default_group_storage_enabled() -> bool {
+    false
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,11 +76,15 @@ struct StoragePaths {
 }
 
 fn reader_repo() -> PathBuf {
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("kraken/ipfs/collaborator-repo")
+    dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("kraken/ipfs/collaborator-repo")
 }
 
 fn migrate_legacy_reader_repo() -> Result<(), String> {
-    let data_dir = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("takop/ipfs");
+    let data_dir = dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("takop/ipfs");
     let legacy = data_dir.join("reader-repo");
     let collaborator = reader_repo();
     migrate_repo_directory(&legacy, &collaborator, "collaborator-repo")
@@ -97,7 +105,9 @@ fn storage_preferences_path() -> PathBuf {
 }
 
 fn legacy_storage_preferences_path() -> PathBuf {
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("takop/ipfs/storage.json")
+    dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("takop/ipfs/storage.json")
 }
 
 fn storage_preferences() -> StoragePreferences {
@@ -108,15 +118,22 @@ fn storage_preferences() -> StoragePreferences {
         collaborator_storage_enabled: false,
         collaborator_storage_gb: default_collaborator_storage_gb(),
     };
-    let contents = fs::read_to_string(&path).or_else(|_| fs::read_to_string(legacy_storage_preferences_path()));
-    let Ok(contents) = contents else { return defaults() };
-    let Ok(preferences) = serde_json::from_str::<StoragePreferences>(&contents) else { return defaults() };
+    let contents = fs::read_to_string(&path)
+        .or_else(|_| fs::read_to_string(legacy_storage_preferences_path()));
+    let Ok(contents) = contents else {
+        return defaults();
+    };
+    let Ok(preferences) = serde_json::from_str::<StoragePreferences>(&contents) else {
+        return defaults();
+    };
 
     // Rewrite legacy keys and add the independent scan toggle without touching either IPFS repo.
     let canonical = serde_json::to_vec_pretty(&preferences);
     if let Ok(canonical) = canonical {
         if canonical != contents.as_bytes() {
-            if let Some(parent) = path.parent() { let _ = fs::create_dir_all(parent); }
+            if let Some(parent) = path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
             let _ = fs::write(path, canonical);
         }
     }
@@ -125,7 +142,11 @@ fn storage_preferences() -> StoragePreferences {
 
 fn collaborator_storage_gb() -> f64 {
     let value = storage_preferences().collaborator_storage_gb;
-    if value.is_finite() && value >= MIN_COLLABORATOR_STORAGE_GB { value } else { default_collaborator_storage_gb() }
+    if value.is_finite() && value >= MIN_COLLABORATOR_STORAGE_GB {
+        value
+    } else {
+        default_collaborator_storage_gb()
+    }
 }
 
 fn configured_storage_gb() -> f64 {
@@ -158,10 +179,18 @@ fn group_ipfs_has_recursive_pins() -> Result<bool, String> {
         .send()
         .map_err(|error| format!("Falha ao consultar os pins IPFS: {error}"))?;
     if !response.status().is_success() {
-        return Err(format!("O IPFS não informou os pins ativos: {}", response.text().unwrap_or_default()));
+        return Err(format!(
+            "O IPFS não informou os pins ativos: {}",
+            response.text().unwrap_or_default()
+        ));
     }
-    let body = response.json::<serde_json::Value>().map_err(|error| format!("Resposta inválida ao consultar os pins IPFS: {error}"))?;
-    Ok(body.get("Keys").and_then(serde_json::Value::as_object).is_some_and(|keys| !keys.is_empty()))
+    let body = response
+        .json::<serde_json::Value>()
+        .map_err(|error| format!("Resposta inválida ao consultar os pins IPFS: {error}"))?;
+    Ok(body
+        .get("Keys")
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(|keys| !keys.is_empty()))
 }
 
 fn apply_storage_limit(bin: &PathBuf, repo: &PathBuf) -> Result<(), String> {
@@ -196,7 +225,8 @@ fn directory_size(root: &Path) -> Result<u64, String> {
             if file_type.is_dir() {
                 pending.push(entry.path());
             } else if file_type.is_file() {
-                total = total.saturating_add(entry.metadata().map_err(|error| error.to_string())?.len());
+                total = total
+                    .saturating_add(entry.metadata().map_err(|error| error.to_string())?.len());
             }
         }
     }
@@ -208,7 +238,12 @@ fn repo_size_bytes(repo: &Path) -> Result<u64, String> {
         .timeout(Duration::from_secs(2))
         .build()
         .ok()
-        .and_then(|client| client.post("http://127.0.0.1:5001/api/v0/repo/stat").send().ok())
+        .and_then(|client| {
+            client
+                .post("http://127.0.0.1:5001/api/v0/repo/stat")
+                .send()
+                .ok()
+        })
         .filter(|response| response.status().is_success())
         .and_then(|response| response.json::<serde_json::Value>().ok())
         .and_then(|value| value.get("RepoSize").and_then(serde_json::Value::as_u64));
@@ -222,7 +257,13 @@ fn repo_storage_max(repo: &Path, fallback_gb: f64) -> Option<String> {
     let configured = fs::read_to_string(repo.join("config"))
         .ok()
         .and_then(|contents| serde_json::from_str::<serde_json::Value>(&contents).ok())
-        .and_then(|value| value.get("Datastore")?.get("StorageMax")?.as_str().map(str::to_owned));
+        .and_then(|value| {
+            value
+                .get("Datastore")?
+                .get("StorageMax")?
+                .as_str()
+                .map(str::to_owned)
+        });
     configured.or_else(|| Some(format!("{fallback_gb}GB")))
 }
 
@@ -244,11 +285,16 @@ async fn get_ipfs_storage_status() -> IpfsStorageStatus {
         .unwrap_or(false);
     let (used_bytes, storage_error) = if group_storage_enabled() && !repo.join("config").is_file() {
         (None, Some(missing_group_repo_message()))
-    } else { match usage {
-        Ok(Ok(size)) => (Some(size), None),
-        Ok(Err(error)) => (None, Some(error)),
-        Err(error) => (None, Some(format!("Falha ao medir o repositório IPFS: {error}"))),
-    } };
+    } else {
+        match usage {
+            Ok(Ok(size)) => (Some(size), None),
+            Ok(Err(error)) => (None, Some(error)),
+            Err(error) => (
+                None,
+                Some(format!("Falha ao medir o repositório IPFS: {error}")),
+            ),
+        }
+    };
     IpfsStorageStatus {
         enabled: group_storage_enabled(),
         running,
@@ -269,7 +315,9 @@ fn get_storage_paths() -> StoragePaths {
 
 fn set_group_storage_runtime(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
     let path = storage_preferences_path();
-    if let Some(parent) = path.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
     let mut preferences = storage_preferences();
     preferences.group_storage_enabled = enabled;
     let contents = serde_json::to_vec_pretty(&preferences).map_err(|error| error.to_string())?;
@@ -280,7 +328,9 @@ fn set_group_storage_runtime(app: tauri::AppHandle, enabled: bool) -> Result<boo
     if enabled {
         if !group_ipfs_api_is_ready() {
             match start_ipfs_daemon() {
-                Ok(Some(child)) => { processes.groups = Some(child); }
+                Ok(Some(child)) => {
+                    processes.groups = Some(child);
+                }
                 Ok(None) => {}
                 Err(error) => {
                     // Do not leave the preference enabled when startup failed;
@@ -344,7 +394,9 @@ fn set_collaborator_storage_limit(storage_gb: f64) -> Result<f64, String> {
         return Err(format!("O espaço mínimo para colaboração como leitor é de {MIN_COLLABORATOR_STORAGE_GB:.1} GB."));
     }
     let path = storage_preferences_path();
-    if let Some(parent) = path.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
     let mut preferences = storage_preferences();
     preferences.collaborator_storage_gb = storage_gb;
     let contents = serde_json::to_vec_pretty(&preferences).map_err(|error| error.to_string())?;
@@ -354,7 +406,9 @@ fn set_collaborator_storage_limit(storage_gb: f64) -> Result<f64, String> {
 
 fn set_reader_collaboration_runtime(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
     let path = storage_preferences_path();
-    if let Some(parent) = path.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
     let mut preferences = storage_preferences();
     preferences.collaborator_storage_enabled = enabled;
     let contents = serde_json::to_vec_pretty(&preferences).map_err(|error| error.to_string())?;
@@ -364,7 +418,9 @@ fn set_reader_collaboration_runtime(app: tauri::AppHandle, enabled: bool) -> Res
     let mut processes = state.0.lock().map_err(|error| error.to_string())?;
     if enabled {
         if !reader_ipfs_api_is_ready() {
-            if let Some(child) = start_reader_ipfs_daemon()? { processes.reader = Some(child); }
+            if let Some(child) = start_reader_ipfs_daemon()? {
+                processes.reader = Some(child);
+            }
         }
     } else if let Some(mut child) = processes.reader.take() {
         let _ = child.kill();
@@ -379,7 +435,10 @@ fn set_reader_collaboration_runtime(app: tauri::AppHandle, enabled: bool) -> Res
 }
 
 #[tauri::command]
-async fn set_reader_collaboration_enabled(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+async fn set_reader_collaboration_enabled(
+    app: tauri::AppHandle,
+    enabled: bool,
+) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || set_reader_collaboration_runtime(app, enabled))
         .await
         .map_err(|error| format!("Falha ao atualizar o nó colaborador: {error}"))?
@@ -612,8 +671,14 @@ fn ipfs_bin() -> PathBuf {
 }
 
 fn legacy_ipfs_bin_candidates() -> Vec<PathBuf> {
-    let filename = if cfg!(target_os = "windows") { "ipfs.exe" } else { "ipfs" };
-    let Some(data_dir) = dirs::data_local_dir() else { return Vec::new() };
+    let filename = if cfg!(target_os = "windows") {
+        "ipfs.exe"
+    } else {
+        "ipfs"
+    };
+    let Some(data_dir) = dirs::data_local_dir() else {
+        return Vec::new();
+    };
     let mut candidates = vec![
         data_dir.join("takop/ipfs/bin").join(filename),
         data_dir.join("takop/ipfs").join(filename),
@@ -630,16 +695,24 @@ fn migrate_legacy_ipfs_bin() -> Result<(), String> {
     if current.is_file() {
         return Ok(());
     }
-    let Some(legacy) = legacy_ipfs_bin_candidates().into_iter().find(|path| path.is_file()) else {
-        println!("ℹ️ Nenhum binário IPFS legado encontrado; caminho esperado: {:?}", current);
+    let Some(legacy) = legacy_ipfs_bin_candidates()
+        .into_iter()
+        .find(|path| path.is_file())
+    else {
+        println!(
+            "ℹ️ Nenhum binário IPFS legado encontrado; caminho esperado: {:?}",
+            current
+        );
         return Ok(());
     };
 
     if let Some(parent) = current.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("Não foi possível criar a pasta do IPFS: {error}"))?;
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("Não foi possível criar a pasta do IPFS: {error}"))?;
     }
-    fs::copy(&legacy, &current)
-        .map_err(|error| format!("Não foi possível reutilizar o binário IPFS existente: {error}"))?;
+    fs::copy(&legacy, &current).map_err(|error| {
+        format!("Não foi possível reutilizar o binário IPFS existente: {error}")
+    })?;
 
     #[cfg(unix)]
     {
@@ -648,8 +721,9 @@ fn migrate_legacy_ipfs_bin() -> Result<(), String> {
             .map_err(|error| format!("Não foi possível verificar o binário IPFS: {error}"))?
             .permissions();
         permissions.set_mode(0o755);
-        fs::set_permissions(&current, permissions)
-            .map_err(|error| format!("Não foi possível tornar o binário IPFS executável: {error}"))?;
+        fs::set_permissions(&current, permissions).map_err(|error| {
+            format!("Não foi possível tornar o binário IPFS executável: {error}")
+        })?;
     }
 
     println!("✅ Binário IPFS existente reutilizado de {:?}", legacy);
@@ -657,7 +731,9 @@ fn migrate_legacy_ipfs_bin() -> Result<(), String> {
 }
 
 fn ipfs_repo() -> PathBuf {
-    dirs::data_local_dir().unwrap().join("kraken/ipfs/groups-repo")
+    dirs::data_local_dir()
+        .unwrap()
+        .join("kraken/ipfs/groups-repo")
 }
 
 fn migrate_legacy_group_repo() -> Result<(), String> {
@@ -669,7 +745,9 @@ fn migrate_legacy_group_repo() -> Result<(), String> {
    DOWNLOAD E EXTRAÇÃO AUTOMÁTICA
 ========================= */
 fn download_ipfs_if_needed() -> Result<(), String> {
-    let _download_guard = IPFS_DOWNLOAD_LOCK.lock().map_err(|error| error.to_string())?;
+    let _download_guard = IPFS_DOWNLOAD_LOCK
+        .lock()
+        .map_err(|error| error.to_string())?;
     migrate_legacy_ipfs_bin()?;
     let bin_path = ipfs_bin();
     if bin_path.exists() {
@@ -687,7 +765,9 @@ fn download_ipfs_if_needed() -> Result<(), String> {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                let mut permissions = fs::metadata(&bin_path).map_err(|e| e.to_string())?.permissions();
+                let mut permissions = fs::metadata(&bin_path)
+                    .map_err(|e| e.to_string())?
+                    .permissions();
                 permissions.set_mode(0o755);
                 fs::set_permissions(&bin_path, permissions).map_err(|e| e.to_string())?;
             }
@@ -816,12 +896,32 @@ fn prepare_reader_repo() -> Result<(), String> {
         vec!["config", "Addresses.Gateway", "/ip4/127.0.0.1/tcp/8082"],
         vec!["config", "Datastore.StorageMax", &max],
     ] {
-        let output = Command::new(&bin).args(args).env("IPFS_PATH", &repo).output().map_err(|error| format!("Não foi possível configurar o nó separado do leitor: {error}"))?;
-        if !output.status.success() { return Err(format!("Não foi possível configurar o nó separado do leitor: {}", String::from_utf8_lossy(&output.stderr))); }
+        let output = Command::new(&bin)
+            .args(args)
+            .env("IPFS_PATH", &repo)
+            .output()
+            .map_err(|error| {
+                format!("Não foi possível configurar o nó separado do leitor: {error}")
+            })?;
+        if !output.status.success() {
+            return Err(format!(
+                "Não foi possível configurar o nó separado do leitor: {}",
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
     }
     let swarm_addrs = r#"["/ip4/0.0.0.0/tcp/4002","/ip4/0.0.0.0/udp/4002/quic-v1","/ip6/::/tcp/4002","/ip6/::/udp/4002/quic-v1"]"#;
-    let output = Command::new(&bin).args(["config", "--json", "Addresses.Swarm", swarm_addrs]).env("IPFS_PATH", &repo).output().map_err(|error| format!("Não foi possível configurar as portas do nó leitor: {error}"))?;
-    if !output.status.success() { return Err(format!("Não foi possível configurar as portas do nó leitor: {}", String::from_utf8_lossy(&output.stderr))); }
+    let output = Command::new(&bin)
+        .args(["config", "--json", "Addresses.Swarm", swarm_addrs])
+        .env("IPFS_PATH", &repo)
+        .output()
+        .map_err(|error| format!("Não foi possível configurar as portas do nó leitor: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "Não foi possível configurar as portas do nó leitor: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
     Ok(())
 }
 
@@ -839,7 +939,9 @@ fn start_reader_ipfs_daemon() -> Result<Option<Child>, String> {
     let bin = ipfs_bin();
     let repo = reader_repo();
     prepare_reader_repo()?;
-    if reader_ipfs_api_is_ready() { return Ok(None); }
+    if reader_ipfs_api_is_ready() {
+        return Ok(None);
+    }
 
     let mut child = ipfs_command(&bin)
         .arg("daemon")
@@ -856,9 +958,16 @@ fn start_reader_ipfs_daemon() -> Result<Option<Child>, String> {
     // just because the old 20-second window elapsed.
     for _ in 0..120 {
         thread::sleep(Duration::from_millis(500));
-        if reader_ipfs_api_is_ready() { return Ok(Some(child)); }
-        if let Some(status) = child.try_wait().map_err(|error| format!("Não foi possível verificar o nó IPFS do leitor: {error}"))? {
-            return Err(format!("O nó IPFS do leitor encerrou durante a inicialização ({status})."));
+        if reader_ipfs_api_is_ready() {
+            return Ok(Some(child));
+        }
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|error| format!("Não foi possível verificar o nó IPFS do leitor: {error}"))?
+        {
+            return Err(format!(
+                "O nó IPFS do leitor encerrou durante a inicialização ({status})."
+            ));
         }
     }
     let _ = child.kill();
@@ -866,17 +975,31 @@ fn start_reader_ipfs_daemon() -> Result<Option<Child>, String> {
 }
 
 fn is_safe_reader_backup_url(url: &reqwest::Url) -> bool {
-    if url.scheme() != "https" { return false; }
-    let Some(host) = url.host_str() else { return false; };
-    if host.eq_ignore_ascii_case("localhost") || host.ends_with(".localhost") { return false; }
+    if url.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    if host.eq_ignore_ascii_case("localhost") || host.ends_with(".localhost") {
+        return false;
+    }
     if let Ok(ip) = host.parse::<std::net::IpAddr>() {
         return match ip {
             std::net::IpAddr::V4(address) => {
                 let octets = address.octets();
-                !(address.is_private() || address.is_loopback() || (octets[0] == 169 && octets[1] == 254) || address.is_unspecified() || address.is_multicast())
+                !(address.is_private()
+                    || address.is_loopback()
+                    || (octets[0] == 169 && octets[1] == 254)
+                    || address.is_unspecified()
+                    || address.is_multicast())
             }
             std::net::IpAddr::V6(address) => {
-                !(address.is_loopback() || address.is_unspecified() || address.is_multicast() || (address.segments()[0] & 0xfe00 == 0xfc00) || (address.segments()[0] & 0xffc0 == 0xfe80))
+                !(address.is_loopback()
+                    || address.is_unspecified()
+                    || address.is_multicast()
+                    || (address.segments()[0] & 0xfe00 == 0xfc00)
+                    || (address.segments()[0] & 0xffc0 == 0xfe80))
             }
         };
     }
@@ -887,83 +1010,217 @@ fn pin_reader_content_blocking(cid: String, telegram_url: Option<String>) -> Res
     if cid.len() < 40 || cid.len() > 120 || !cid.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
         return Err("CID inválido para armazenamento colaborativo.".into());
     }
-    if !reader_ipfs_api_is_ready() { return Err("O nó IPFS do leitor ainda não está ativo. Reinicie o Kraken após ativar a colaboração.".into()); }
+    if !reader_ipfs_api_is_ready() {
+        return Err("O nó IPFS do leitor ainda não está ativo. Reinicie o Kraken após ativar a colaboração.".into());
+    }
 
     let bin = ipfs_bin();
     let repo = reader_repo();
-    let pin = Command::new(&bin).args(["pin", "add", "--progress=false", &cid]).env("IPFS_PATH", &repo).output().map_err(|error| format!("Falha ao solicitar o CID ao IPFS: {error}"))?;
-    if pin.status.success() { return Ok(()); }
+    let pin = Command::new(&bin)
+        .args(["pin", "add", "--progress=false", &cid])
+        .env("IPFS_PATH", &repo)
+        .output()
+        .map_err(|error| format!("Falha ao solicitar o CID ao IPFS: {error}"))?;
+    if pin.status.success() {
+        return Ok(());
+    }
     let pin_error = String::from_utf8_lossy(&pin.stderr).trim().to_string();
 
     let Some(telegram_url) = telegram_url else {
-        return Err(if pin_error.is_empty() { "CID ainda não disponível na rede IPFS.".into() } else { pin_error });
+        return Err(if pin_error.is_empty() {
+            "CID ainda não disponível na rede IPFS.".into()
+        } else {
+            pin_error
+        });
     };
-    let parsed_url = reqwest::Url::parse(&telegram_url).map_err(|_| "URL de reserva inválida.".to_string())?;
-    if !is_safe_reader_backup_url(&parsed_url) { return Err("A URL de reserva não é HTTPS pública e segura.".into()); }
+    let parsed_url =
+        reqwest::Url::parse(&telegram_url).map_err(|_| "URL de reserva inválida.".to_string())?;
+    if !is_safe_reader_backup_url(&parsed_url) {
+        return Err("A URL de reserva não é HTTPS pública e segura.".into());
+    }
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(45))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            if attempt.previous().len() >= 5 || !is_safe_reader_backup_url(attempt.url()) { attempt.stop() } else { attempt.follow() }
+            if attempt.previous().len() >= 5 || !is_safe_reader_backup_url(attempt.url()) {
+                attempt.stop()
+            } else {
+                attempt.follow()
+            }
         }))
         .build()
         .map_err(|error| format!("Falha ao preparar o download de reserva: {error}"))?;
-    let response = client.get(parsed_url).send().map_err(|error| format!("CID indisponível no IPFS e falha ao buscar a reserva: {error}"))?;
-    if !response.status().is_success() { return Err(format!("A reserva retornou HTTP {}.", response.status())); }
-    if response.content_length().is_some_and(|length| length > 50_000_000) { return Err("A página excede o limite permitido de 50 MB.".into()); }
-    let bytes = response.bytes().map_err(|error| format!("Falha ao ler a página de reserva: {error}"))?;
-    if bytes.len() > 50_000_000 || detect_image_mime(&bytes).is_none() { return Err("A reserva não retornou uma imagem válida de até 50 MB.".into()); }
+    let response = client.get(parsed_url).send().map_err(|error| {
+        format!("CID indisponível no IPFS e falha ao buscar a reserva: {error}")
+    })?;
+    if !response.status().is_success() {
+        return Err(format!("A reserva retornou HTTP {}.", response.status()));
+    }
+    if response
+        .content_length()
+        .is_some_and(|length| length > 50_000_000)
+    {
+        return Err("A página excede o limite permitido de 50 MB.".into());
+    }
+    let bytes = response
+        .bytes()
+        .map_err(|error| format!("Falha ao ler a página de reserva: {error}"))?;
+    if bytes.len() > 50_000_000 || detect_image_mime(&bytes).is_none() {
+        return Err("A reserva não retornou uma imagem válida de até 50 MB.".into());
+    }
 
-    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-    let temporary_file = std::env::temp_dir().join(format!("kraken-reader-{}-{nonce}.img", std::process::id()));
-    fs::write(&temporary_file, &bytes).map_err(|error| format!("Falha ao preparar a página para o IPFS: {error}"))?;
-    let add = Command::new(&bin).args(["add", "-Q", "--cid-version=1", "--pin=true", temporary_file.to_string_lossy().as_ref()]).env("IPFS_PATH", &repo).output();
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temporary_file =
+        std::env::temp_dir().join(format!("kraken-reader-{}-{nonce}.img", std::process::id()));
+    fs::write(&temporary_file, &bytes)
+        .map_err(|error| format!("Falha ao preparar a página para o IPFS: {error}"))?;
+    let add = Command::new(&bin)
+        .args([
+            "add",
+            "-Q",
+            "--cid-version=1",
+            "--pin=true",
+            temporary_file.to_string_lossy().as_ref(),
+        ])
+        .env("IPFS_PATH", &repo)
+        .output();
     let _ = fs::remove_file(&temporary_file);
     let add = add.map_err(|error| format!("Falha ao importar a página de reserva: {error}"))?;
-    if !add.status.success() { return Err(format!("Falha ao importar a página de reserva: {}", String::from_utf8_lossy(&add.stderr).trim())); }
+    if !add.status.success() {
+        return Err(format!(
+            "Falha ao importar a página de reserva: {}",
+            String::from_utf8_lossy(&add.stderr).trim()
+        ));
+    }
     let imported_cid = String::from_utf8_lossy(&add.stdout).trim().to_string();
     if imported_cid != cid {
-        let _ = Command::new(&bin).args(["pin", "rm", &imported_cid]).env("IPFS_PATH", &repo).output();
-        return Err("A imagem de reserva não corresponde ao CID publicado; ela não foi mantida no nó.".into());
+        let _ = Command::new(&bin)
+            .args(["pin", "rm", &imported_cid])
+            .env("IPFS_PATH", &repo)
+            .output();
+        return Err(
+            "A imagem de reserva não corresponde ao CID publicado; ela não foi mantida no nó."
+                .into(),
+        );
     }
     Ok(())
 }
 
 fn pin_group_content_blocking(items: Vec<GroupStorageItem>) -> Result<(), String> {
-    if !group_storage_enabled() { return Err("Ative o armazenamento das scans antes de receber os capítulos.".into()); }
-    if !group_ipfs_api_is_ready() { return Err("O nó IPFS das scans ainda não está ativo. Ative o armazenamento e tente novamente.".into()); }
+    if !group_storage_enabled() {
+        return Err("Ative o armazenamento das scans antes de receber os capítulos.".into());
+    }
+    if !group_ipfs_api_is_ready() {
+        return Err(
+            "O nó IPFS das scans ainda não está ativo. Ative o armazenamento e tente novamente."
+                .into(),
+        );
+    }
     let bin = ipfs_bin();
     let repo = ipfs_repo();
     for item in items {
-        if item.cid.len() < 40 || item.cid.len() > 120 || !item.cid.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+        if item.cid.len() < 40
+            || item.cid.len() > 120
+            || !item.cid.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        {
             return Err("A transferência contém um CID inválido.".into());
         }
-        let pin = Command::new(&bin).args(["pin", "add", "--progress=false", &item.cid]).env("IPFS_PATH", &repo).output().map_err(|error| format!("Falha ao fixar o CID {}: {error}", item.cid))?;
-        if pin.status.success() { continue; }
-        let Some(telegram_url) = item.telegram_url else { return Err(format!("Não foi possível obter o CID {} pela rede IPFS e não há URL de reserva.", item.cid)); };
-        let parsed_url = reqwest::Url::parse(&telegram_url).map_err(|_| "URL de reserva inválida.".to_string())?;
-        if !is_safe_reader_backup_url(&parsed_url) { return Err("A URL de reserva não é HTTPS pública e segura.".into()); }
-        let client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(45)).redirect(reqwest::redirect::Policy::custom(|attempt| { if attempt.previous().len() >= 5 || !is_safe_reader_backup_url(attempt.url()) { attempt.stop() } else { attempt.follow() } })).build().map_err(|error| format!("Falha ao preparar o download de reserva: {error}"))?;
-        let response = client.get(parsed_url).send().map_err(|error| format!("Falha ao baixar a reserva do CID {}: {error}", item.cid))?;
-        if !response.status().is_success() { return Err(format!("A reserva do CID {} retornou HTTP {}.", item.cid, response.status())); }
-        if response.content_length().is_some_and(|length| length > 50_000_000) { return Err("A página excede o limite permitido de 50 MB.".into()); }
-        let bytes = response.bytes().map_err(|error| format!("Falha ao ler a reserva do CID {}: {error}", item.cid))?;
-        if bytes.len() > 50_000_000 || detect_image_mime(&bytes).is_none() { return Err("A reserva não retornou uma imagem válida de até 50 MB.".into()); }
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-        let temporary_file = std::env::temp_dir().join(format!("kraken-group-transfer-{}-{nonce}.img", std::process::id()));
-        fs::write(&temporary_file, &bytes).map_err(|error| format!("Falha ao preparar a transferência: {error}"))?;
-        let add = Command::new(&bin).args(["add", "-Q", "--cid-version=1", "--pin=true", temporary_file.to_string_lossy().as_ref()]).env("IPFS_PATH", &repo).output();
+        let pin = Command::new(&bin)
+            .args(["pin", "add", "--progress=false", &item.cid])
+            .env("IPFS_PATH", &repo)
+            .output()
+            .map_err(|error| format!("Falha ao fixar o CID {}: {error}", item.cid))?;
+        if pin.status.success() {
+            continue;
+        }
+        let Some(telegram_url) = item.telegram_url else {
+            return Err(format!(
+                "Não foi possível obter o CID {} pela rede IPFS e não há URL de reserva.",
+                item.cid
+            ));
+        };
+        let parsed_url = reqwest::Url::parse(&telegram_url)
+            .map_err(|_| "URL de reserva inválida.".to_string())?;
+        if !is_safe_reader_backup_url(&parsed_url) {
+            return Err("A URL de reserva não é HTTPS pública e segura.".into());
+        }
+        let client = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(45))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 5 || !is_safe_reader_backup_url(attempt.url()) {
+                    attempt.stop()
+                } else {
+                    attempt.follow()
+                }
+            }))
+            .build()
+            .map_err(|error| format!("Falha ao preparar o download de reserva: {error}"))?;
+        let response = client
+            .get(parsed_url)
+            .send()
+            .map_err(|error| format!("Falha ao baixar a reserva do CID {}: {error}", item.cid))?;
+        if !response.status().is_success() {
+            return Err(format!(
+                "A reserva do CID {} retornou HTTP {}.",
+                item.cid,
+                response.status()
+            ));
+        }
+        if response
+            .content_length()
+            .is_some_and(|length| length > 50_000_000)
+        {
+            return Err("A página excede o limite permitido de 50 MB.".into());
+        }
+        let bytes = response
+            .bytes()
+            .map_err(|error| format!("Falha ao ler a reserva do CID {}: {error}", item.cid))?;
+        if bytes.len() > 50_000_000 || detect_image_mime(&bytes).is_none() {
+            return Err("A reserva não retornou uma imagem válida de até 50 MB.".into());
+        }
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let temporary_file = std::env::temp_dir().join(format!(
+            "kraken-group-transfer-{}-{nonce}.img",
+            std::process::id()
+        ));
+        fs::write(&temporary_file, &bytes)
+            .map_err(|error| format!("Falha ao preparar a transferência: {error}"))?;
+        let add = Command::new(&bin)
+            .args([
+                "add",
+                "-Q",
+                "--cid-version=1",
+                "--pin=true",
+                temporary_file.to_string_lossy().as_ref(),
+            ])
+            .env("IPFS_PATH", &repo)
+            .output();
         let _ = fs::remove_file(&temporary_file);
         let add = add.map_err(|error| format!("Falha ao importar a reserva: {error}"))?;
-        if !add.status.success() { return Err(format!("Falha ao importar a reserva: {}", String::from_utf8_lossy(&add.stderr).trim())); }
+        if !add.status.success() {
+            return Err(format!(
+                "Falha ao importar a reserva: {}",
+                String::from_utf8_lossy(&add.stderr).trim()
+            ));
+        }
         let imported_cid = String::from_utf8_lossy(&add.stdout).trim().to_string();
-        if imported_cid != item.cid { return Err(format!("A reserva não corresponde ao CID {}.", item.cid)); }
+        if imported_cid != item.cid {
+            return Err(format!("A reserva não corresponde ao CID {}.", item.cid));
+        }
     }
     Ok(())
 }
 
 #[tauri::command]
 async fn pin_group_content(items: Vec<GroupStorageItem>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || pin_group_content_blocking(items)).await.map_err(|error| format!("A tarefa de transferência foi interrompida: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || pin_group_content_blocking(items))
+        .await
+        .map_err(|error| format!("A tarefa de transferência foi interrompida: {error}"))?
 }
 
 #[tauri::command]
@@ -1004,16 +1261,37 @@ fn remove_group_content(cids: Vec<String>) -> Result<(), String> {
             .send()
             .map_err(|error| format!("Falha ao iniciar o garbage collection do IPFS: {error}"))?;
         if !gc.status().is_success() {
-            return Err(format!("O IPFS não concluiu o garbage collection: {}", gc.text().unwrap_or_default()));
+            return Err(format!(
+                "O IPFS não concluiu o garbage collection: {}",
+                gc.text().unwrap_or_default()
+            ));
         }
         return Ok(());
     }
     for cid in cids.into_iter().filter(|cid| !cid.trim().is_empty()) {
-        let output = Command::new(&bin).args(["pin", "rm", "--progress=false", cid.trim()]).env("IPFS_PATH", &repo).output().map_err(|error| format!("Falha ao remover o pin IPFS: {error}"))?;
-        if !output.status.success() { let detail = String::from_utf8_lossy(&output.stderr); if !detail.contains("not pinned") && !detail.contains("is not pinned") { return Err(format!("O IPFS não removeu o pin {cid}: {detail}")); } }
+        let output = Command::new(&bin)
+            .args(["pin", "rm", "--progress=false", cid.trim()])
+            .env("IPFS_PATH", &repo)
+            .output()
+            .map_err(|error| format!("Falha ao remover o pin IPFS: {error}"))?;
+        if !output.status.success() {
+            let detail = String::from_utf8_lossy(&output.stderr);
+            if !detail.contains("not pinned") && !detail.contains("is not pinned") {
+                return Err(format!("O IPFS não removeu o pin {cid}: {detail}"));
+            }
+        }
     }
-    let gc = Command::new(&bin).args(["repo", "gc"]).env("IPFS_PATH", &repo).output().map_err(|error| format!("Falha no garbage collection do IPFS: {error}"))?;
-    if !gc.status.success() { return Err(format!("O IPFS não concluiu o garbage collection: {}", String::from_utf8_lossy(&gc.stderr))); }
+    let gc = Command::new(&bin)
+        .args(["repo", "gc"])
+        .env("IPFS_PATH", &repo)
+        .output()
+        .map_err(|error| format!("Falha no garbage collection do IPFS: {error}"))?;
+    if !gc.status.success() {
+        return Err(format!(
+            "O IPFS não concluiu o garbage collection: {}",
+            String::from_utf8_lossy(&gc.stderr)
+        ));
+    }
     Ok(())
 }
 
@@ -1025,12 +1303,18 @@ fn compact_group_storage(app: tauri::AppHandle) -> Result<bool, String> {
 
     let bin = ipfs_bin();
     let repo = ipfs_repo();
-    let config = fs::read(repo.join("config")).map_err(|error| format!("Não foi possível preservar a identidade do nó IPFS: {error}"))?;
-    let api = reqwest::blocking::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|error| error.to_string())?;
+    let config = fs::read(repo.join("config"))
+        .map_err(|error| format!("Não foi possível preservar a identidade do nó IPFS: {error}"))?;
+    let api = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|error| error.to_string())?;
     if group_ipfs_api_is_ready() {
         let _ = api.post("http://127.0.0.1:5001/api/v0/shutdown").send();
         for _ in 0..40 {
-            if !group_ipfs_api_is_ready() { break; }
+            if !group_ipfs_api_is_ready() {
+                break;
+            }
             thread::sleep(Duration::from_millis(250));
         }
     }
@@ -1043,13 +1327,26 @@ fn compact_group_storage(app: tauri::AppHandle) -> Result<bool, String> {
         }
     }
 
-    let parent = repo.parent().ok_or_else(|| "Pasta do repositório IPFS inválida.".to_string())?;
-    let backup = parent.join(format!("groups-repo.backup-{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()));
-    fs::rename(&repo, &backup).map_err(|error| format!("Não foi possível preparar a compactação do IPFS: {error}"))?;
+    let parent = repo
+        .parent()
+        .ok_or_else(|| "Pasta do repositório IPFS inválida.".to_string())?;
+    let backup = parent.join(format!(
+        "groups-repo.backup-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    fs::rename(&repo, &backup)
+        .map_err(|error| format!("Não foi possível preparar a compactação do IPFS: {error}"))?;
     let rebuild = (|| {
         init_repo(&bin, &repo)?;
-        fs::write(repo.join("config"), &config).map_err(|error| format!("Não foi possível restaurar a identidade do IPFS: {error}"))?;
-        fs::remove_dir_all(&backup).map_err(|error| format!("Não foi possível finalizar a compactação do IPFS: {error}"))?;
+        fs::write(repo.join("config"), &config)
+            .map_err(|error| format!("Não foi possível restaurar a identidade do IPFS: {error}"))?;
+        fs::remove_dir_all(&backup).map_err(|error| {
+            format!("Não foi possível finalizar a compactação do IPFS: {error}")
+        })?;
         Ok::<(), String>(())
     })();
     if let Err(error) = rebuild {
@@ -1059,20 +1356,29 @@ fn compact_group_storage(app: tauri::AppHandle) -> Result<bool, String> {
     }
 
     if group_storage_enabled() {
-        let child = start_ipfs_daemon()?.ok_or_else(|| "O nó IPFS já estava ativo depois da compactação.".to_string())?;
-        app.state::<IpfsProcess>().0.lock().map_err(|error| error.to_string())?.groups = Some(child);
+        let child = start_ipfs_daemon()?
+            .ok_or_else(|| "O nó IPFS já estava ativo depois da compactação.".to_string())?;
+        app.state::<IpfsProcess>()
+            .0
+            .lock()
+            .map_err(|error| error.to_string())?
+            .groups = Some(child);
     }
     Ok(true)
 }
 
 #[tauri::command]
 async fn is_reader_ipfs_running() -> bool {
-    tauri::async_runtime::spawn_blocking(reader_ipfs_api_is_ready).await.unwrap_or(false)
+    tauri::async_runtime::spawn_blocking(reader_ipfs_api_is_ready)
+        .await
+        .unwrap_or(false)
 }
 
 #[tauri::command]
 async fn pin_reader_content(cid: String, telegram_url: Option<String>) -> Result<(), String> {
-    if !storage_preferences().collaborator_storage_enabled { return Err("Ative o armazenamento de colaborador antes de fixar capítulos.".into()); }
+    if !storage_preferences().collaborator_storage_enabled {
+        return Err("Ative o armazenamento de colaborador antes de fixar capítulos.".into());
+    }
     tauri::async_runtime::spawn_blocking(move || pin_reader_content_blocking(cid, telegram_url))
         .await
         .map_err(|error| format!("A tarefa de armazenamento foi interrompida: {error}"))?
@@ -1117,8 +1423,8 @@ async fn restart_storage_nodes(
         set_collaborator_storage_limit(collaborator_storage_gb)?;
         restart_ipfs_nodes(app)
     })
-        .await
-        .map_err(|error| format!("Falha ao reiniciar os nós IPFS: {error}"))?
+    .await
+    .map_err(|error| format!("Falha ao reiniciar os nós IPFS: {error}"))?
 }
 
 fn start_ipfs_daemon() -> Result<Option<Child>, String> {
@@ -1186,8 +1492,13 @@ fn start_ipfs_daemon() -> Result<Option<Child>, String> {
             println!("🟢 IPFS Daemon pronto para uso!");
             return Ok(Some(child));
         }
-        if let Some(status) = child.try_wait().map_err(|e| format!("Erro ao verificar daemon IPFS: {e}"))? {
-            return Err(format!("Daemon IPFS encerrou durante a inicialização ({status}). Verifique o log acima."));
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|e| format!("Erro ao verificar daemon IPFS: {e}"))?
+        {
+            return Err(format!(
+                "Daemon IPFS encerrou durante a inicialização ({status}). Verifique o log acima."
+            ));
         }
     }
 
@@ -1217,14 +1528,29 @@ fn remove_chapter_pages_from_ipfs(cids: Vec<String>) -> Result<(), String> {
     let bin = ipfs_bin();
     let repo = ipfs_repo();
     for cid in cids.into_iter().filter(|cid| !cid.trim().is_empty()) {
-        let output = Command::new(&bin).args(["pin", "rm", "--progress=false", cid.trim()]).env("IPFS_PATH", &repo).output().map_err(|error| format!("Falha ao remover o pin IPFS: {error}"))?;
+        let output = Command::new(&bin)
+            .args(["pin", "rm", "--progress=false", cid.trim()])
+            .env("IPFS_PATH", &repo)
+            .output()
+            .map_err(|error| format!("Falha ao remover o pin IPFS: {error}"))?;
         if !output.status.success() {
             let detail = String::from_utf8_lossy(&output.stderr);
-            if !detail.contains("not pinned") && !detail.contains("is not pinned") { return Err(format!("O IPFS não removeu o pin {cid}: {detail}")); }
+            if !detail.contains("not pinned") && !detail.contains("is not pinned") {
+                return Err(format!("O IPFS não removeu o pin {cid}: {detail}"));
+            }
         }
     }
-    let gc = Command::new(&bin).args(["repo", "gc"]).env("IPFS_PATH", &repo).output().map_err(|error| format!("Falha no garbage collection do IPFS: {error}"))?;
-    if !gc.status.success() { return Err(format!("O IPFS não concluiu o garbage collection: {}", String::from_utf8_lossy(&gc.stderr))); }
+    let gc = Command::new(&bin)
+        .args(["repo", "gc"])
+        .env("IPFS_PATH", &repo)
+        .output()
+        .map_err(|error| format!("Falha no garbage collection do IPFS: {error}"))?;
+    if !gc.status.success() {
+        return Err(format!(
+            "O IPFS não concluiu o garbage collection: {}",
+            String::from_utf8_lossy(&gc.stderr)
+        ));
+    }
     Ok(())
 }
 
@@ -1245,7 +1571,9 @@ fn upload_folder_to_ipfs_blocking(
     let http = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(180))
         .build()
-        .map_err(|error| format!("Não foi possível configurar o cliente HTTP do upload: {error}"))?;
+        .map_err(|error| {
+            format!("Não foi possível configurar o cliente HTTP do upload: {error}")
+        })?;
 
     // 1. Coleta todas as entradas do diretório em um vetor
     let mut entries = fs::read_dir(folder)
@@ -1255,7 +1583,10 @@ fn upload_folder_to_ipfs_blocking(
 
     // Mantém o fluxo de upload existente, usando ordem natural (1, 2, 10).
     entries.sort_by_key(|entry| natural_sort_key(&entry.path()));
-    let total = entries.iter().filter(|entry| is_supported_image(&entry.path())).count();
+    let total = entries
+        .iter()
+        .filter(|entry| is_supported_image(&entry.path()))
+        .count();
 
     let incoming_bytes = entries
         .iter()
@@ -1287,11 +1618,19 @@ fn upload_folder_to_ipfs_blocking(
 
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let completed = result.len();
-        emit_chapter_upload_progress(&app, ChapterUploadProgress {
-            completed, total, file_name: name.clone(), stage: "ipfs".into(), error: None,
-        });
+        emit_chapter_upload_progress(
+            &app,
+            ChapterUploadProgress {
+                completed,
+                total,
+                file_name: name.clone(),
+                stage: "ipfs".into(),
+                error: None,
+            },
+        );
 
-        let bytes = fs::read(&path).map_err(|error| format!("Não foi possível ler {name}: {error}"))?;
+        let bytes =
+            fs::read(&path).map_err(|error| format!("Não foi possível ler {name}: {error}"))?;
         let mime = detect_image_mime(&bytes)
             .ok_or_else(|| format!("{name} não contém uma imagem JPEG, PNG ou WebP válida."))?;
         let upload_name = telegram_upload_filename(&name, mime);
@@ -1310,10 +1649,18 @@ fn upload_folder_to_ipfs_blocking(
         {
             Ok(response) => response,
             Err(error) => {
-                let reason = format!("Falha de comunicação com o daemon IPFS ao armazenar {name}: {error}");
-                emit_chapter_upload_progress(&app, ChapterUploadProgress {
-                    completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
-                });
+                let reason =
+                    format!("Falha de comunicação com o daemon IPFS ao armazenar {name}: {error}");
+                emit_chapter_upload_progress(
+                    &app,
+                    ChapterUploadProgress {
+                        completed,
+                        total,
+                        file_name: name,
+                        stage: "failed".into(),
+                        error: Some(reason.clone()),
+                    },
+                );
                 return Err(reason);
             }
         };
@@ -1321,10 +1668,18 @@ fn upload_folder_to_ipfs_blocking(
         let ipfs_body = match ipfs_response.text() {
             Ok(body) => body,
             Err(error) => {
-                let reason = format!("O IPFS retornou uma resposta inválida ao armazenar {name}: {error}");
-                emit_chapter_upload_progress(&app, ChapterUploadProgress {
-                    completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
-                });
+                let reason =
+                    format!("O IPFS retornou uma resposta inválida ao armazenar {name}: {error}");
+                emit_chapter_upload_progress(
+                    &app,
+                    ChapterUploadProgress {
+                        completed,
+                        total,
+                        file_name: name,
+                        stage: "failed".into(),
+                        error: Some(reason.clone()),
+                    },
+                );
                 return Err(reason);
             }
         };
@@ -1333,25 +1688,51 @@ fn upload_folder_to_ipfs_blocking(
             .filter(|line| !line.trim().is_empty())
             .last()
             .and_then(|line| serde_json::from_str::<serde_json::Value>(line).ok());
-        if !ipfs_status.is_success() || ipfs_result.as_ref().and_then(|value| value.get("Hash")).and_then(|value| value.as_str()).is_none() {
+        if !ipfs_status.is_success()
+            || ipfs_result
+                .as_ref()
+                .and_then(|value| value.get("Hash"))
+                .and_then(|value| value.as_str())
+                .is_none()
+        {
             let detail = ipfs_result
                 .as_ref()
                 .and_then(|value| value.get("Message").or_else(|| value.get("error")))
                 .and_then(|value| value.as_str())
                 .or_else(|| (!ipfs_body.trim().is_empty()).then_some(ipfs_body.trim()))
                 .unwrap_or("resposta inesperada do daemon");
-            let reason = format!("Falha no IPFS ao armazenar {name} (HTTP {ipfs_status}): {detail}");
-            emit_chapter_upload_progress(&app, ChapterUploadProgress {
-                completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
-            });
+            let reason =
+                format!("Falha no IPFS ao armazenar {name} (HTTP {ipfs_status}): {detail}");
+            emit_chapter_upload_progress(
+                &app,
+                ChapterUploadProgress {
+                    completed,
+                    total,
+                    file_name: name,
+                    stage: "failed".into(),
+                    error: Some(reason.clone()),
+                },
+            );
             return Err(reason);
         }
         let cid = ipfs_result
-            .and_then(|value| value.get("Hash").and_then(|hash| hash.as_str()).map(str::to_owned))
+            .and_then(|value| {
+                value
+                    .get("Hash")
+                    .and_then(|hash| hash.as_str())
+                    .map(str::to_owned)
+            })
             .expect("validated IPFS response must contain Hash");
-        emit_chapter_upload_progress(&app, ChapterUploadProgress {
-            completed, total, file_name: name.clone(), stage: "telegram".into(), error: None,
-        });
+        emit_chapter_upload_progress(
+            &app,
+            ChapterUploadProgress {
+                completed,
+                total,
+                file_name: name.clone(),
+                stage: "telegram".into(),
+                error: None,
+            },
+        );
         let part = reqwest::blocking::multipart::Part::bytes(bytes)
             .file_name(upload_name)
             .mime_str(mime)
@@ -1363,7 +1744,8 @@ fn upload_folder_to_ipfs_blocking(
             ))
             .bearer_auth(&auth_token)
             .multipart(reqwest::blocking::multipart::Form::new().part("file", part))
-            .send() {
+            .send()
+        {
             Ok(response) => response,
             Err(error) => {
                 let mut causes = Vec::new();
@@ -1380,9 +1762,16 @@ fn upload_folder_to_ipfs_blocking(
                 let reason = format!(
                     "Falha de comunicação com o backend local ao enviar {name} ({api_url}): {detail}. Verifique se o backend continua ativo e acessível."
                 );
-                emit_chapter_upload_progress(&app, ChapterUploadProgress {
-                    completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
-                });
+                emit_chapter_upload_progress(
+                    &app,
+                    ChapterUploadProgress {
+                        completed,
+                        total,
+                        file_name: name,
+                        stage: "failed".into(),
+                        error: Some(reason.clone()),
+                    },
+                );
                 return Err(reason);
             }
         };
@@ -1390,10 +1779,18 @@ fn upload_folder_to_ipfs_blocking(
         let body: serde_json::Value = match response.json() {
             Ok(body) => body,
             Err(error) => {
-                let reason = format!("O backend retornou uma resposta inválida ao enviar {name}: {error}");
-                emit_chapter_upload_progress(&app, ChapterUploadProgress {
-                    completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
-                });
+                let reason =
+                    format!("O backend retornou uma resposta inválida ao enviar {name}: {error}");
+                emit_chapter_upload_progress(
+                    &app,
+                    ChapterUploadProgress {
+                        completed,
+                        total,
+                        file_name: name,
+                        stage: "failed".into(),
+                        error: Some(reason.clone()),
+                    },
+                );
                 return Err(reason);
             }
         };
@@ -1402,22 +1799,34 @@ fn upload_folder_to_ipfs_blocking(
                 .get("error")
                 .and_then(|value| value.as_str())
                 .unwrap_or("Falha no upload de reserva do Telegram.");
-            let reason = format!("Falha ao armazenar {name} no backend/Telegram (HTTP {status}): {detail}");
-            emit_chapter_upload_progress(&app, ChapterUploadProgress {
-                completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
-            });
+            let reason =
+                format!("Falha ao armazenar {name} no backend/Telegram (HTTP {status}): {detail}");
+            emit_chapter_upload_progress(
+                &app,
+                ChapterUploadProgress {
+                    completed,
+                    total,
+                    file_name: name,
+                    stage: "failed".into(),
+                    error: Some(reason.clone()),
+                },
+            );
             return Err(reason);
         }
-        let telegram_url = match body
-            .get("url")
-            .and_then(|value| value.as_str())
-        {
+        let telegram_url = match body.get("url").and_then(|value| value.as_str()) {
             Some(url) => url.to_string(),
             None => {
                 let reason = format!("O backend não retornou o link do Telegram para {name}.");
-                emit_chapter_upload_progress(&app, ChapterUploadProgress {
-                    completed, total, file_name: name, stage: "failed".into(), error: Some(reason.clone()),
-                });
+                emit_chapter_upload_progress(
+                    &app,
+                    ChapterUploadProgress {
+                        completed,
+                        total,
+                        file_name: name,
+                        stage: "failed".into(),
+                        error: Some(reason.clone()),
+                    },
+                );
                 return Err(reason);
             }
         };
@@ -1427,10 +1836,20 @@ fn upload_folder_to_ipfs_blocking(
             cid,
             telegram_url,
         });
-        let uploaded_name = result.last().map(|image| image.name.clone()).unwrap_or_default();
-        emit_chapter_upload_progress(&app, ChapterUploadProgress {
-            completed: result.len(), total, file_name: uploaded_name, stage: "completed".into(), error: None,
-        });
+        let uploaded_name = result
+            .last()
+            .map(|image| image.name.clone())
+            .unwrap_or_default();
+        emit_chapter_upload_progress(
+            &app,
+            ChapterUploadProgress {
+                completed: result.len(),
+                total,
+                file_name: uploaded_name,
+                stage: "completed".into(),
+                error: None,
+            },
+        );
     }
 
     Ok(result)
@@ -1454,6 +1873,8 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .manage(IpfsProcess(Mutex::new(IpfsChildren::default())))
         .setup(|app| {
@@ -1462,7 +1883,10 @@ pub fn run() {
             #[cfg(desktop)]
             {
                 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
-                let _ = app.handle().plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None::<Vec<&str>>));
+                let _ = app.handle().plugin(tauri_plugin_autostart::init(
+                    MacosLauncher::LaunchAgent,
+                    None::<Vec<&str>>,
+                ));
                 // The desktop is intentionally a background/tray application.
                 // Register it once so it is available after the next login on
                 // Windows, Linux and macOS as well.
@@ -1470,7 +1894,11 @@ pub fn run() {
             }
 
             if let Ok(resource_dir) = app.path().resource_dir() {
-                let filename = if cfg!(target_os = "windows") { "ipfs.exe" } else { "ipfs" };
+                let filename = if cfg!(target_os = "windows") {
+                    "ipfs.exe"
+                } else {
+                    "ipfs"
+                };
                 let bundled_path = resource_dir.join("resources/ipfs").join(filename);
                 if bundled_path.is_file() {
                     std::env::set_var("KRAKEN_IPFS_BUNDLED_BIN", bundled_path);
@@ -1490,12 +1918,22 @@ pub fn run() {
             }
 
             // 1. Criamos os itens do menu da bandeja
-            let show_menu_item =
-                tauri::menu::MenuItem::with_id(app, "show", "Abrir Kraken Desktop", true, None::<&str>)
-                    .unwrap();
-            let quit_menu_item =
-                tauri::menu::MenuItem::with_id(app, "quit", "Sair do Kraken Desktop", true, None::<&str>)
-                    .unwrap();
+            let show_menu_item = tauri::menu::MenuItem::with_id(
+                app,
+                "show",
+                "Abrir Kraken Desktop",
+                true,
+                None::<&str>,
+            )
+            .unwrap();
+            let quit_menu_item = tauri::menu::MenuItem::with_id(
+                app,
+                "quit",
+                "Sair do Kraken Desktop",
+                true,
+                None::<&str>,
+            )
+            .unwrap();
 
             // Colocamos "Abrir" primeiro e depois o "Sair" com uma linha separadora entre eles
             let menu = tauri::menu::Menu::with_items(
@@ -1510,11 +1948,8 @@ pub fn run() {
 
             // Use the branded tray asset explicitly. The default window icon can
             // resolve to the platform fallback (the old generic Tauri mark).
-            let tray_icon = tauri::image::Image::new(
-                include_bytes!("../icons/tray-icon.rgba"),
-                32,
-                32,
-            );
+            let tray_icon =
+                tauri::image::Image::new(include_bytes!("../icons/tray-icon.rgba"), 32, 32);
             let _tray = tauri::tray::TrayIconBuilder::new()
                 .icon(tray_icon)
                 .menu(&menu)
@@ -1552,16 +1987,27 @@ pub fn run() {
                 let preferences = storage_preferences();
                 if preferences.group_storage_enabled {
                     match start_ipfs_daemon() {
-                        Ok(Some(child)) => { let app_state = handle.state::<IpfsProcess>(); let mut process_guard = app_state.0.lock().unwrap(); process_guard.groups = Some(child); }
+                        Ok(Some(child)) => {
+                            let app_state = handle.state::<IpfsProcess>();
+                            let mut process_guard = app_state.0.lock().unwrap();
+                            process_guard.groups = Some(child);
+                        }
                         Ok(None) => {}
                         Err(e) => eprintln!("❌ Falha ao iniciar armazenamento das scans: {}", e),
                     }
                 }
                 if preferences.collaborator_storage_enabled {
                     match start_reader_ipfs_daemon() {
-                        Ok(Some(child)) => { let app_state = handle.state::<IpfsProcess>(); let mut process_guard = app_state.0.lock().unwrap(); process_guard.reader = Some(child); }
+                        Ok(Some(child)) => {
+                            let app_state = handle.state::<IpfsProcess>();
+                            let mut process_guard = app_state.0.lock().unwrap();
+                            process_guard.reader = Some(child);
+                        }
                         Ok(None) => {}
-                        Err(e) => eprintln!("❌ Falha ao iniciar armazenamento do leitor colaborador: {}", e),
+                        Err(e) => eprintln!(
+                            "❌ Falha ao iniciar armazenamento do leitor colaborador: {}",
+                            e
+                        ),
                     }
                 }
             });

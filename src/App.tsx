@@ -17,6 +17,7 @@ import Security from "./pages/Security";
 import Version from "./pages/Version";
 import ReaderPinSync from "./components/ReaderPinSync";
 import StorageTransferSync from "./components/StorageTransferSync";
+import AppUpdater from "./components/AppUpdater";
 import { setReaderNodeOnline, type Manga as MangaData } from "./services/graphql";
 import "./App.css";
 
@@ -80,6 +81,7 @@ function WindowShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <div className="windowContent">{children}</div>
+      <AppUpdater />
     </div>
   );
 }
