@@ -18,6 +18,7 @@ import Logo from "../../assets/kraken-mangas-transparent.png";
 function Login({ onLogin }: { onLogin: () => void }) {
   const { showToast } = useToast();
   const [challenge, setChallenge] = useState<{ id: string; method: "APP" | "EMAIL" } | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof signInSchema>>({ resolver: zodResolver(signInSchema), mode: "onTouched" });
 
   async function submit({ login, password }: z.infer<typeof signInSchema>) {
@@ -25,6 +26,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
       const result = await signIn(login, password);
       if (result.signIn.requiresTwoFactor && result.signIn.challengeID && result.signIn.twoFactorMethod) {
         setChallenge({ id: result.signIn.challengeID, method: result.signIn.twoFactorMethod });
+        setTwoFactorCode("");
         return;
       }
       if (!result.signIn.token) throw new Error("Não foi possível concluir o login.");
@@ -77,10 +79,10 @@ function Login({ onLogin }: { onLogin: () => void }) {
           <h1 id="signin-title" className={styles.loginTitle}>{challenge ? "Confirme sua identidade" : "Acesse sua conta"}</h1>
 
           {challenge ? <form autoComplete="off" onSubmit={submitTwoFactor}>
-            <div className={styles.fieldWrapper}><label className={styles.fieldLabel} htmlFor="twoFactorCode">Código de segurança</label><input className={styles.loginInput} id="twoFactorCode" name="twoFactorCode" type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000" autoComplete="off" required /></div>
+            <div className={styles.fieldWrapper}><label className={styles.fieldLabel} htmlFor="twoFactorCode">Código de segurança</label><input className={styles.loginInput} id="twoFactorCode" name="twoFactorCode" type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000" autoComplete="one-time-code" value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.currentTarget.value.replace(/\D/g, "").slice(0, 6))} required /></div>
             <button className={styles.enterBtn} disabled={submittingTwoFactor}>
               {submittingTwoFactor && <span className={styles.spinner} aria-hidden="true" />}
-              {submittingTwoFactor ? "Entrando…" : "Entrar"}
+              {submittingTwoFactor ? "Validando…" : "Validar código"}
             </button>
           </form> : <form autoComplete="off" noValidate onSubmit={handleSubmit(submit)}>
             <div className={styles.fieldWrapper}>
